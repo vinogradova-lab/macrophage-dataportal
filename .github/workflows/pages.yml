@@ -1,0 +1,58 @@
+name: Deploy portal to GitHub Pages
+
+# Builds the data bundle and the download files from the committed parquet
+# (etl/build_bundle.py, etl/build_downloads.py), runs the smoke test on the result,
+# and deploys site/ to GitHub Pages.
+# One-time manual step: repo Settings -> Pages -> Source = "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# allow one concurrent deploy; don't cancel an in-progress one
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # data/parquet/ is plain git (about 8 MB), so a default checkout has the tables
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # site/data/bundle.js, site/data/downloads.js and site/downloads/ are git-ignored:
+      # they are rebuilt here from the parquet
+      - name: Build the data bundle
+        run: python etl/build_bundle.py
+      - name: Build the download files
+        run: python etl/build_downloads.py
+      # a failing test must not reach Pages. The runner image ships Google Chrome,
+      # which tests/smoke_test.py finds on PATH.
+      - name: Smoke test
+        run: python tests/smoke_test.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+          # keep .nojekyll, which this action drops by default from v4 on
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

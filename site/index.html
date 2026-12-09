@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macrophage activation data portal</title>
+<link rel="stylesheet" href="css/portal.css">
+</head>
+<body>
+
+<!-- Banner: title and the study design. Clicking a condition in the schematic picks the stimulus for the two dataset-wide plots. -->
+<header class="hero">
+  <div class="wrap hero-in">
+    <div class="hero-head">
+      <h1>Macrophage activation data portal</h1>
+      <p class="lead">Primary human macrophages stimulated through one Toll-like receptor or STING at a time, profiled at the RNA, protein, cysteine-reactivity and phosphorylation level.</p>
+      <div class="top-links">
+        <a href="https://www.biorxiv.org/content/10.64898/2026.09.25.754469v1" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1h4.6l2.4 2.4V11h-7zM7.1 1v2.4h2.4M4.3 5.6h3.4M4.3 7.3h3.4M4.3 9h2.2"/></svg>Manuscript</a>
+        <a href="https://vinogradovalab.com/" target="_blank" rel="noopener noreferrer"><svg class="solid" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.75,0.76L3.22,1.60L3.22,3.30L1.75,4.15L0.28,3.30L0.28,1.60zM5.25,0.76L6.72,1.60L6.72,3.30L5.25,4.15L3.78,3.30L3.78,1.60zM8.75,0.76L10.22,1.60L10.22,3.30L8.75,4.15L7.28,3.30L7.28,1.60zM12.25,0.76L13.72,1.60L13.72,3.30L12.25,4.15L10.78,3.30L10.78,1.60zM3.50,3.79L4.97,4.64L4.97,6.33L3.50,7.18L2.03,6.33L2.03,4.64zM7.00,3.79L8.47,4.64L8.47,6.33L7.00,7.18L5.53,6.33L5.53,4.64zM10.50,3.79L11.97,4.64L11.97,6.33L10.50,7.18L9.03,6.33L9.03,4.64zM5.25,6.82L6.72,7.67L6.72,9.36L5.25,10.21L3.78,9.36L3.78,7.67zM8.75,6.82L10.22,7.67L10.22,9.36L8.75,10.21L7.28,9.36L7.28,7.67zM7.00,9.85L8.47,10.70L8.47,12.40L7.00,13.24L5.53,12.40L5.53,10.70z"/></svg>Vinogradova Lab</a>
+      </div>
+    </div>
+    <figure class="hero-fig">
+      <div class="fig-scroll"><div class="hotwrap" id="study-design"><img src="assets/study_design.png" alt="Study design, from manuscript Fig. 1a: monocytes from donor PBMCs are differentiated with M-CSF into macrophages, then treated with DMSO (M0), CU-T12-09 (TLR1/2), Poly(I:C) (TLR3), LPS (TLR4), Imiquimod (TLR7), CL075 (TLR8), CpG (TLR9) or cGAMP (STING). All conditions were profiled by bulk transcriptomics, unenriched proteomics and cysteine reactivity; M0 and TLR4 also by phosphoproteomics and metabolomics." /></div></div>
+      <figcaption><b>Pick a stimulus here.</b> Click a condition to show it in the volcano and RNA vs protein plots below.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<!-- Sticky bar: search and example proteins -->
+<div class="nav">
+  <div class="wrap nav-row">
+    <div class="search-box">
+      <svg class="search-icon" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2"/><path d="M9.2 9.2L13 13"/></svg>
+      <input id="search" type="search" autocomplete="off" spellcheck="false" aria-label="Search a protein" placeholder="Search a protein: gene symbol or UniProt" />
+      <ul id="suggestions" class="suggestions" hidden></ul>
+    </div>
+    <p class="try">Examples:<button data-gene="STAT4">STAT4</button><button data-gene="NFKB2">NFKB2</button><button data-gene="MX1">MX1</button><button data-gene="TBCK">TBCK</button></p>
+  </div>
+</div>
+
+<main class="wrap">
+  <!-- One protein. Hidden until a protein is picked from the search box, an example, or a point in a plot. -->
+  <section id="protein-view" hidden>
+    <div class="card protein-top">
+      <button class="linkbtn" id="protein-close">Close</button>
+      <div id="protein-head"></div>
+    </div>
+    <div class="grid2" id="charts"></div>
+  </section>
+
+  <!-- Every protein and gene, for one stimulus: volcano and RNA vs protein on one line -->
+  <section id="explore">
+    <div class="section-head">
+      <h2>All proteins and genes</h2>
+      <label class="picker">Stimulus <select id="comparison"></select></label>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3 class="chart-title" id="vol-title"></h3>
+        <div class="plot-controls"><div class="seg" id="ds-seg"><button data-ds="wp" class="on">Whole proteome</button><button data-ds="rna">Transcriptome</button><button data-ds="ph">Phosphoproteome</button></div></div>
+        <div id="vol-body"></div>
+        <p class="none-note" id="vol-none" hidden></p>
+        <p class="cap" id="vol-note"></p>
+      </div>
+      <div class="card">
+        <h3 class="chart-title" id="cross-title"></h3>
+        <div class="plot-controls keys"><span class="key"><i class="swatch" style="background:#666666"></i>same direction</span><span class="key"><i class="swatch" style="background:#21918c"></i>opposite directions</span><span class="key"><i class="swatch" style="background:#bade28"></i>protein only</span><span class="key"><i class="swatch" style="background:#440154"></i>RNA only</span></div>
+        <div id="cross-body"></div>
+        <p class="cap">Each point is a gene with both RNA-seq and whole-proteome data, coloured by which of the two changes. Dashed lines: 1.5-fold on both axes. The boxes count the genes in each region, and the line is a linear fit. Click a point to open the protein.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="downloads">
+    <div class="card">
+      <h3>Bulk download</h3>
+      <p class="muted" id="files-intro"></p>
+      <div class="table-scroll"><table class="hits files" id="file-list"></table></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>All values are log₂ fold changes against M0, the unstimulated macrophages. Each plot states its own cutoffs underneath.</p>
+</footer>
+
+<!-- A script error shows up as data-err on <html>, which tests/smoke_test.py reads. -->
+<script>
+window.addEventListener('error', (e) => { document.documentElement.dataset.err = (document.documentElement.dataset.err || '') + ' | ' + e.message; });
+</script>
+<script src="data/bundle.js"></script>
+<script src="data/downloads.js"></script>
+<script src="data/study_design.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

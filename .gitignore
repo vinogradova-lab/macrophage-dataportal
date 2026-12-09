@@ -1,0 +1,10 @@
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+
+# generated from data/parquet/ by etl/build_bundle.py and etl/build_downloads.py (CI rebuilds them);
+# the parquet is what gets committed
+site/data/bundle.js
+site/data/downloads.js
+site/downloads/

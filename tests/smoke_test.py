@@ -41,8 +41,8 @@ check('home shows no protein', $('#protein-view').hidden && state.protein === nu
 check('home draws one volcano and one RNA-vs-protein plot', $$('#vol-body svg').length === 1 && $$('#cross-body svg').length === 1);
 check('the two plots are on one line', Math.abs(top('#vol-body') - top('#cross-body')) < 2);
 check('downloads are the last section', $('main > section:last-child').id === 'downloads');
-check('every download is listed with its size', DOWNLOADS.length === 9 && $$('#file-list tr').length === 10 && DOWNLOADS.every((f) => f.bytes > 1000));
-check('the single-file copy offers no dead download links', $$('#file-list a').length === 0 && $$('#file-list td.soon').length === 9);
+check('every download is listed with its size', DOWNLOADS.length === 10 && $$('#file-list tr').length === 11 && DOWNLOADS.every((f) => f.bytes > 1000));
+check('the single-file copy offers no dead download links', $$('#file-list a').length === 0 && $$('#file-list td.soon').length === 10);
 check('there are no tabs', $$('.tab').length === 0);
 check('stimulus starts on TLR4, in the drop-down and the schematic', $('#comparison').options.length === 7 && $('#comparison').value === 'TLR4' && $('#study-design .hot.on').dataset.cond === 'TLR4');
 check('eight count boxes in the RNA-vs-protein plot', $('#cross-body svg').querySelectorAll('rect[rx="3"]').length === 8);
@@ -81,7 +81,9 @@ check('no hide or show-all controls', !$('.show-all') && !$('#stim-btn') && !$('
 
 // every per-protein panel has a solid zero line, at least one device pixel wide
 showProtein('STAT4');
-check('zero line in all four protein panels', $$('#charts svg').length === 4 && $$('#charts svg').every((s) => [...s.querySelectorAll('line[shape-rendering="crispEdges"]')].some((l) => !l.getAttribute('stroke-dasharray') && l.getAttribute('y1') === l.getAttribute('y2') && +l.getAttribute('x1') === 0 && +l.getAttribute('stroke-width') * devicePixelRatio >= 1)));
+check('zero line in all four protein panels', $$('#charts svg').length === 4 && $$('#charts svg').every((s) => s.querySelectorAll('line.zero').length === 1 && +s.querySelector('line.zero').getAttribute('stroke-width') >= 1));
+check('plots have a grid and no panel box', $$('main svg').length >= 6 && $$('main svg').every((s) => s.querySelectorAll('g.grid line').length >= 3 && !s.querySelector('rect[fill="none"]')));
+check('plot text is 13 px', $$('main svg').every((s) => s.getAttribute('font-size') === '13'));
 
 // the address follows the view, and a pasted address restores it
 openProtein('TBCK'); check('protein is written to the address', decodeURIComponent(location.hash).startsWith('#p=TBCK'));
@@ -115,6 +117,38 @@ g.rna.fc.forEach((bar, j) => {
 let capped = 0;
 for (const s of D.sym) { const q = D.gene(s); if (q.rna) q.rna.reps.forEach((r) => r.forEach((v) => { if (Math.abs(Math.abs(v) - 6.35) < 1e-6) capped++; })); }
 check('no replicate values piled up at 6.35', capped < 20);
+
+// the phosphorylation panel shows the replicate channels around each site's bar
+showProtein('NFKB2');
+const phG = D.gene('NFKB2'), phCard = '#charts .card:nth-child(4) ';
+const phN = phG.ph.reduce((a, s) => a + s.reps.filter(isFinite).length, 0);
+check('phosphosites carry replicate values', phG.ph.length > 0 && phG.ph.every((s) => s.reps.length === 12) && phN >= 6 * phG.ph.length);
+check('phospho panel draws a bar per site and every replicate point', $$(phCard + 'rect[data-tip]').length === phG.ph.filter((s) => isFinite(s.fc)).length && $$(phCard + 'circle.rep').length === phN);
+phG.ph.forEach((s) => { const v = s.reps.filter(isFinite), mean = v.reduce((a, b) => a + b, 0) / v.length; if (isFinite(s.fc)) check('NFKB2 ' + s.res + ' replicates sit around the bar', Math.abs(mean - s.fc) < 0.5); });
+
+// the picked protein's label in the volcano and the scatter: regular weight, coloured like its point
+showProtein('NFKB2');
+check('plot labels match their point and are not bold', ['#vol-body', '#cross-body'].every((q) => { const t = $(q + ' text.mark'); return t && !t.getAttribute('font-weight') && t.getAttribute('stroke') === '#fff' && t.getAttribute('fill') === t.previousElementSibling.getAttribute('fill'); }));
+
+// residue labels in the reactivity panel sit above or below their column, never on a point or on each other
+let resLabels = 0;
+for (const sym of ['NFKB2', 'TBCK', 'MCM3AP', 'PFKFB3', 'IRF7']) {
+  if (!D.gene(sym).rc) continue;
+  showProtein(sym);
+  const card = '#charts .card:nth-child(3) ', pts = $$(card + 'circle[data-tip]').map((c) => ({ x: +c.getAttribute('cx'), y: +c.getAttribute('cy') }));
+  const labs = $$(card + 'text.res').map((t) => ({ x: +t.getAttribute('x'), y: +t.getAttribute('y') }));
+  const plotH = +$(card + 'svg').getAttribute('height');
+  resLabels += labs.length;
+  check(sym + ' residue labels are centred on a column', labs.every((l) => pts.some((p) => Math.abs(p.x - l.x) < 0.1)));
+  check(sym + ' residue labels do not sit on a point', labs.every((l) => pts.every((p) => Math.abs(p.x - l.x) > 0.1 || Math.abs(p.y - l.y) >= 9.9)));
+  check(sym + ' residue labels do not overlap', labs.every((l, i) => labs.every((m, j) => i === j || Math.abs(l.x - m.x) > 0.1 || Math.abs(l.y - m.y) >= 9.9)));
+  check(sym + ' residue labels stay inside the plot', labs.every((l) => l.y > -2 && l.y < plotH));
+}
+check('some residue labels were drawn', resLabels > 10);
+
+// a protein with a single phosphosite gets a bar of ordinary width, not one that fills the panel
+showProtein('STAT4');
+check('a lone phosphosite bar is not stretched', D.gene('STAT4').ph.length === 1 && +$(phCard + 'rect[data-tip]').getAttribute('width') <= 56);
 
 // the reactivity panel is not jittered: every cysteine of a stimulus shares one x position
 showProtein('TBCK');

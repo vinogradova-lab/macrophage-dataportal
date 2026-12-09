@@ -101,10 +101,10 @@ function fnMore() {
 }
 // what each panel draws, shown under it
 const PANEL_NOTE = {
-  wp: 'Bar: fold change across 3 donors. Points: the two TMT channels of each donor, against that donor’s M0. Error bar: SEM of the points. Dashed lines: the 1.5-fold cutoff.',
+  wp: 'Bar: fold change across 3 donors. Points: TMT channels. Error bar: SEM of the points. Dashed lines: the 1.5-fold cutoff.',
   rna: 'Bar: DESeq2 fold change; error bar: its standard error. Points: the 3 donors, from normalised counts against the mean M0. Dashed lines: the 2-fold cutoff.',
-  rc: 'Circle: one cysteine; triangle: the protein’s expression change. Higher or Lower marks a cysteine whose reactivity departs from the protein’s other cysteines and from its expression (the manuscript’s criteria), so the colour does not follow the dashed 2-fold lines. Hover a point for the residue. Not profiled for TLR9.',
-  ph: 'Each point is one phosphosite, normalised to protein expression. Higher or Lower: beyond 2-fold (dashed lines) with p < 0.05. Measured for TLR4 only.',
+  rc: 'Circle: one cysteine; triangle: the protein’s expression change. Higher or Lower marks a cysteine whose reactivity differs from the protein’s other cysteines and from its expression following the manuscript’s criteria. Hover a point for the residue.',
+  ph: 'Bar: one phosphosite, normalised to protein expression. Points: TMT channels. Error bar: SEM of the points. Higher or Lower: beyond 2-fold (dashed lines) with p < 0.05. Measured for TLR4 only.',
 };
 // the per-protein panels always show every stimulus
 function renderProtein() {

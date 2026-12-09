@@ -17,6 +17,9 @@ COND = ["TLR1-2", "TLR3", "TLR4", "TLR7", "TLR8", "TLR9", "STING"]
 # cysteine reactivity was not profiled for TLR9
 RC_COND = ["TLR1-2", "TLR3", "TLR4", "TLR7", "TLR8", "STING"]
 RNA_DONORS = ["TZ10", "TZ11", "TZ12"]
+# phosphoproteomics: four donors, three TMT channels per condition each (a site is seen in two to four donors)
+PH_DONORS = ["d1", "d2", "d3", "d5"]
+PH_CHANNELS = [1, 2, 3]
 # gene sets carried as true/false columns of proteins.parquet
 SETS = ["Electron transport chain", "Mitochondrial", "Mitochondrial translation",
         "Vesicle-mediated transport", "GTPase activity", "Glycolysis"]
@@ -37,6 +40,7 @@ TABLES = {
     "rna_replicates": "gene_id, condition, donor, log2_fc (normalised count over the gene's mean M0)",
     "reactivity": "protein, residue, pos, condition, rc_log2_fc, direction, protein_log2_fc",
     "phospho": "TLR4 vs M0 per phosphosite: protein, residue, log2_fc, neg_log10_p, regulation",
+    "phospho_replicates": "protein, residue, donor, channel, log2_fc (TLR4 channel over that donor's mean M0)",
     "protein_function": "protein, function (UniProt text, curated proteins only)",
     # offered as downloads only; the page does not plot them
     "metabolomics": "polar metabolomics, TLR4 vs M0, one row per metabolite (the sheet of Data S3)",

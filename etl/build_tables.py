@@ -14,7 +14,7 @@ Sources
     RNA-seq          load_deg(condition) for the DESeq2 log2FoldChange, lfcSE and padj;
                      rna/counts_27samples.tsv for the replicate points
     reactivity       RC_LONG_FORMAT
-    phospho          phosphoproteomics/normalized_phosphorylation_table.csv
+    phospho          phosphoproteomics/normalized_phosphorylation_table.csv (sites and their channels)
     metabolomics     build_metabolomics() of metabolomics/build_data_s3.py (the Data S3 sheet)
     IP-MS            build_ipms() of whole_proteome/build_data_s2.py (sheet S2-7)
 
@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 
-from common import COND, CURATED, PARQUET, RC_COND, RNA_DONORS, SETS, TABLES
+from common import COND, CURATED, PARQUET, PH_CHANNELS, PH_DONORS, RC_COND, RNA_DONORS, SETS, TABLES
 from src.macrophage import FIGURE1_PANELS, RC_LONG_FORMAT, REPO_ROOT, load_deg
 
 WP_CHANNELS = ("/Users/henrysanford/dev/test_data/macrophage/01_whole_proteome/03_results/3_reps/"
@@ -168,6 +168,30 @@ write("phospho", pl.DataFrame({
     "regulation": pl.Series([r if isinstance(r, str) else None for r in ph[pc["Regulation"]]], dtype=pl.Utf8),
 }))
 print("phospho sites", len(ph), "proteins", ph["protein"].nunique(), ph[pc["Regulation"]].value_counts().to_dict())
+
+# Replicate level: each TLR4 channel over the mean of the same donor's M0 channels, the way the proteome
+# replicates are expressed. The site's own log2_fc is the ratio of the two pooled means, so it sits among
+# these points. A channel with no signal, or a donor with no M0 signal, has no log ratio and is left out.
+parts = []
+with np.errstate(divide="ignore", invalid="ignore"):
+    for donor in PH_DONORS:
+        m0 = ph[[f"M0_{donor}_{i}" for i in PH_CHANNELS]].mean(axis=1).to_numpy(dtype=float)
+        for i in PH_CHANNELS:
+            parts.append(pd.DataFrame({
+                "site": np.arange(len(ph)), "protein": ph["protein"].astype(str).to_numpy(),
+                "residue": ph["residue"].astype(str).to_numpy(), "donor": donor, "channel": i,
+                "log2_fc": np.log2(ph[f"TLR4_{donor}_{i}"].to_numpy(dtype=float) / m0)}))
+ph_rep = pd.concat(parts, ignore_index=True)
+measured = int(ph_rep["log2_fc"].notna().sum())
+ph_rep = ph_rep[np.isfinite(ph_rep["log2_fc"])].sort_values(["site", "donor", "channel"], kind="stable")
+write("phospho_replicates", pl.DataFrame({
+    "protein": ph_rep["protein"].to_list(), "residue": ph_rep["residue"].to_list(), "donor": ph_rep["donor"].to_list(),
+    "channel": pl.Series(ph_rep["channel"].to_list(), dtype=pl.Int8), "log2_fc": ph_rep["log2_fc"].to_numpy(dtype=float)}))
+site_mean = ph_rep.groupby("site")["log2_fc"].mean().reindex(range(len(ph))).to_numpy()
+site_fc = ph[pc["log2_FC"]].to_numpy(dtype=float)
+both = np.isfinite(site_mean) & np.isfinite(site_fc)
+print(f"phospho replicate points {len(ph_rep):,} ({measured - len(ph_rep)} with zero signal left out); "
+      f"mean of points vs site log2FC: median |diff| {np.median(np.abs(site_mean[both] - site_fc[both])):.3f}")
 
 # ---------------------------------------------------------------- UniProt function, curated proteins only
 fn_text = {}

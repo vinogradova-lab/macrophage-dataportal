@@ -11,7 +11,7 @@ this repository anywhere.**
 ## Layout
 
 ```
-data/parquet/             COMMITTED. The tables the portal is built from (10 files, about 9 MB)
+data/parquet/             COMMITTED. The tables the portal is built from (11 files, about 10 MB)
 site/                     the portal; open site/index.html in a browser, no server needed
   index.html
   css/portal.css
@@ -56,6 +56,7 @@ the tables into one script instead (values rounded to 0.01, base64 int16).
 | `rna_replicates` | 326,109 | gene_id, condition, donor, log2_fc (normalised count over the gene's mean M0) |
 | `reactivity` | 41,292 | protein, residue, pos, condition, rc_log2_fc, direction, protein_log2_fc |
 | `phospho` | 9,591 | TLR4 vs M0 per phosphosite: protein, residue, log2_fc, neg_log10_p, regulation |
+| `phospho_replicates` | 87,189 | protein, residue, donor, channel, log2_fc (TLR4 channel over that donor's mean M0) |
 | `protein_function` | 13 | protein, function (UniProt text, curated proteins only) |
 | `metabolomics` | 179 | download only: the Data S3 sheet, from `build_metabolomics()` in the analysis repo |
 | `ipms` | 244 | download only: sheet S2-7 of Data S2, from `build_ipms()` in the analysis repo |
@@ -135,9 +136,10 @@ One page, top to bottom, with no tabs.
 
 ## Conventions
 
-Plots follow `macrophage_figure_setting.R` and the plotting code in the analysis repo, drawn at
-2 px per point: Arial 12 px, 0.5 px lines, 1 px panel border, outlined points, the `cols` stimulus
-palette.
+Plot content follows `macrophage_figure_setting.R` and the plotting code in the analysis repo:
+outlined points, the `cols` stimulus palette, the same cutoffs. The frame follows the T cell
+portal: Arial 13 px (14 px axis titles), no panel box or tick marks, a light grid at the ticks,
+grey dashed cutoff lines and a solid grey zero line.
 
 - **Significance.** Proteome: the table's `Regulation` column (p < 0.05, more than 1.5-fold).
   RNA: DESeq2 padj < 0.05 and at least 2-fold. Phospho: p < 0.05 and at least 2-fold.

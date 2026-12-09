@@ -19,7 +19,7 @@ import json
 import numpy as np
 import polars as pl
 
-from common import BUNDLE, COND, PARQUET, RC_COND, REG, RNA_DONORS, SETS
+from common import BUNDLE, COND, PARQUET, PH_CHANNELS, PH_DONORS, RC_COND, REG, RNA_DONORS, SETS
 
 
 def table(name):
@@ -120,6 +120,13 @@ rc_start.append(len(rc_res))
 ph = table("phospho")
 ph_syms = sorted(ph["protein"].unique().to_list())
 pidx = {s: i for i, s in enumerate(ph_syms)}
+# replicate points, one row per site in the order of the phospho table: donor by donor, channel by channel
+ph_rep_labels = [f"{d} ch{i}" for d in PH_DONORS for i in PH_CHANNELS]
+site_of = {key: k for k, key in enumerate(zip(ph["protein"].to_list(), ph["residue"].to_list()))}
+assert len(site_of) == ph.height, "phosphosites are not unique by protein and residue"
+phrep = np.full((ph.height, len(ph_rep_labels)), np.nan)
+for prot, res, donor, channel, v in table("phospho_replicates").select("protein", "residue", "donor", "channel", "log2_fc").iter_rows():
+    phrep[site_of[(prot, res)], PH_DONORS.index(donor) * len(PH_CHANNELS) + PH_CHANNELS.index(channel)] = v
 
 fn = table("protein_function")
 bundle = dict(
@@ -132,6 +139,7 @@ bundle = dict(
     rcWp=q16(np.array(rc_wp)),
     phSym=ph_syms, phGene=[pidx[s] for s in ph["protein"].to_list()], phRes=ph["residue"].to_list(),
     phFc=q16(ph["log2_fc"].to_numpy()), phLp=q16(ph["neg_log10_p"].to_numpy()),
+    phRep=q16(phrep), phRepLabels=ph_rep_labels,
     fn=dict(zip(fn["protein"].to_list(), fn["function"].to_list())),
 )
 js = "const BUNDLE = " + json.dumps(bundle, separators=(",", ":"), ensure_ascii=False) + ";\n"

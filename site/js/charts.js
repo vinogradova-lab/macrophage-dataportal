@@ -1,15 +1,20 @@
 'use strict';
 /* ------------------------------------------------------------------ *
- * Figure style, ported from macrophage_figure_setting.R.
- * Print figures are 6 pt Arial with 0.25 pt lines; the screen draws the
- * same proportions at K px per pt, so K = 2 gives 12 px text, 0.5 px lines.
+ * Figure style. Colours, point outlines and bar widths are ported from
+ * macrophage_figure_setting.R (print: 0.25 pt lines, drawn at K px per pt).
+ * The frame follows the T cell portal: no panel box or tick marks, a light
+ * grid at the ticks, grey guide lines, 13 px text with 14 px axis titles.
  * ------------------------------------------------------------------ */
 const K = 2;
 const STYLE = {
   font: 'Arial, Helvetica, sans-serif',
-  fs: 6 * K,            // FONT_SIZE = 6
+  fs: 13,               // tick labels and legends: the T cell portal's plot font size
+  fsTitle: 14,          // axis titles
+  ink: '#111',          // text
+  grid: '#EBF0F8',      // grid lines at the ticks (Plotly's plotly_white, as in the T cell portal)
+  zero: '#666',         // zero line
+  guide: '#bbb',        // dashed cutoff lines
   lw: 0.25 * K,         // LINE_WIDTH = 0.25/2 mm, about 0.25 pt
-  border: 0.5 * K,      // panel.border = LINE_WIDTH * 2
   pt: 0.35 * K,         // POINT_STROKE = 0.25
   ptThin: 0.18 * K,     // volcano points use POINT_STROKE / 2
   barW: 0.75,           // BARPLOT_WIDTH
@@ -33,8 +38,8 @@ const D = (() => {
   const f8 = (s) => { const a = new Int8Array(raw(s).buffer), o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] === -128 ? NaN : a[i] / 20; return o; };
   const wpFc = f16(B.wpFc), wpLp = f16(B.wpLp), wpReg = new Int8Array(raw(B.wpReg).buffer), wpRep = f16(B.wpRep);
   const rnaFc = f16(B.rnaFc), rnaSe = f16(B.rnaSe), rnaLp = f16(B.rnaLp), rnaRep = f16(B.rnaRep);
-  const rcV = f16(B.rcV), rcWp = f16(B.rcWp), phFc = f16(B.phFc), phLp = f16(B.phLp);
-  const n = B.sym.length, nWr = B.wpRepLabels.length, nRr = B.rnaRepLabels.length;
+  const rcV = f16(B.rcV), rcWp = f16(B.rcWp), phFc = f16(B.phFc), phLp = f16(B.phLp), phRep = f16(B.phRep);
+  const n = B.sym.length, nWr = B.wpRepLabels.length, nRr = B.rnaRepLabels.length, nPr = B.phRepLabels.length;
   const symIdx = new Map(B.sym.map((s, i) => [s, i]));
   const rcIdx = new Map(B.rcSym.map((s, i) => [s, i]));
   const phBy = new Map();
@@ -76,7 +81,7 @@ const D = (() => {
     const p = phBy.get(sym);
     if (p) {
       const pos = (s) => +((s.match(/\d+/) || [0])[0]);
-      g.ph = p.map((k) => ({ res: B.phRes[k], fc: phFc[k], lp: phLp[k], cls: sigCls(phFc[k], phLp[k], 1) }))
+      g.ph = p.map((k) => ({ res: B.phRes[k], fc: phFc[k], lp: phLp[k], cls: sigCls(phFc[k], phLp[k], 1), reps: Array.from(phRep.subarray(k * nPr, k * nPr + nPr)) }))
         .sort((a, b) => pos(a.res) - pos(b.res));
     }
     return g;
@@ -217,66 +222,65 @@ function draw(el, fn) {
 /* --------------------------- chart frame -------------------------- */
 function base(el, o) {
   const W = Math.max(200, o.w || el.clientWidth || 420);
-  const m = Object.assign({ l: 54, r: 10, t: 10, b: 44 }, o.m);
+  const m = Object.assign({ l: 64, r: 16, t: 12, b: 50 }, o.m);
   let iw = W - m.l - m.r, ih, left = m.l;
   if (o.square) { const side = Math.min(iw, o.maxSide || 1e9); left = m.l + (iw - side) / 2; iw = side; ih = side; }
   else ih = (o.h || 300) - m.t - m.b;
   const H = ih + m.t + m.b;
   el.innerHTML = '';
-  const svg = h('svg', { xmlns: SVGNS, width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'font-family': STYLE.font, 'font-size': STYLE.fs, fill: '#000', role: 'img' }, el);
+  const svg = h('svg', { xmlns: SVGNS, width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'font-family': STYLE.font, 'font-size': STYLE.fs, fill: STYLE.ink, role: 'img' }, el);
   svg.style.display = 'block';
   const g = h('g', { transform: `translate(${left},${m.t})` }, svg);
+  // grid lines sit under the data; there is no panel box and no tick marks
+  const ax = h('g', { 'shape-rendering': 'crispEdges', stroke: STYLE.grid, 'stroke-width': 1, fill: 'none', class: 'grid' }, g);
   const plot = h('g', {}, g);
   const [x0, x1] = o.x || [0, 1], [y0, y1] = o.y;
   const X = (v) => (v - x0) / (x1 - x0) * iw, Y = (v) => ih - (v - y0) / (y1 - y0) * ih;
-  const ax = h('g', { 'shape-rendering': 'crispEdges', stroke: '#000', 'stroke-width': hair(), fill: 'none' }, g);
   (o.yTicks || niceTicks(y0, y1, o.ny || 5)).forEach((v) => {
-    const y = Y(v); h('line', { x1: -4, x2: 0, y1: y, y2: y }, ax);
-    h('text', { x: -7, y, dy: '0.35em', 'text-anchor': 'end' }, g, tickLabel(v));
+    const y = Y(v); h('line', { x1: 0, x2: iw, y1: y, y2: y }, ax);
+    h('text', { x: -8, y, dy: '0.35em', 'text-anchor': 'end' }, g, tickLabel(v));
   });
   if (o.cats) {
     o.cats.forEach((c, k) => {
       if (c === '') return;
-      const x = (k + 0.5) / o.cats.length * iw; h('line', { x1: x, x2: x, y1: ih, y2: ih + 4 }, ax);
-      if (o.rot) h('text', { transform: `translate(${x + 4},${ih + 8}) rotate(-90)`, 'text-anchor': 'end' }, g, c);
-      else h('text', { x, y: ih + 17, 'text-anchor': 'middle' }, g, c);
+      const x = (k + 0.5) / o.cats.length * iw;
+      if (o.rot) h('text', { transform: `translate(${x + 4.5},${ih + 8}) rotate(-90)`, 'text-anchor': 'end' }, g, c);
+      else h('text', { x, y: ih + 20, 'text-anchor': 'middle' }, g, c);
     });
   } else if (o.x) {
     niceTicks(x0, x1, o.nx || 5).forEach((v) => {
-      const x = X(v); h('line', { x1: x, x2: x, y1: ih, y2: ih + 4 }, ax);
-      h('text', { x, y: ih + 17, 'text-anchor': 'middle' }, g, tickLabel(v));
+      const x = X(v); h('line', { x1: x, x2: x, y1: 0, y2: ih }, ax);
+      h('text', { x, y: ih + 20, 'text-anchor': 'middle' }, g, tickLabel(v));
     });
   }
-  // panel border goes on top of the data, as ggplot draws it
-  h('rect', { x: 0, y: 0, width: iw, height: ih, fill: 'none', stroke: '#000', 'stroke-width': STYLE.border, 'shape-rendering': 'crispEdges' }, g);
-  if (o.xlab) rich(h('text', { x: iw / 2, y: ih + m.b - 7, 'text-anchor': 'middle' }, g), o.xlab);
+  if (o.xlab) rich(h('text', { x: iw / 2, y: ih + m.b - 8, 'text-anchor': 'middle', 'font-size': STYLE.fsTitle }, g), o.xlab);
   if (o.ylab) {
-    const half = o.ylab.replace(/[_{}]/g, '').length * 5.9 / 2, cy = Math.max(ih / 2, half - m.t + 2);
-    rich(h('text', { transform: `translate(${-m.l + 13},${cy}) rotate(-90)`, 'text-anchor': 'middle' }, g), o.ylab);
+    const half = o.ylab.replace(/[_{}]/g, '').length * 6.9 / 2, cy = Math.max(ih / 2, half - m.t + 2);
+    rich(h('text', { transform: `translate(${-m.l + 15},${cy}) rotate(-90)`, 'text-anchor': 'middle', 'font-size': STYLE.fsTitle }, g), o.ylab);
   }
   if (o.title) h('text', { x: iw / 2, y: -8, 'text-anchor': 'middle' }, g, o.title);
   const guide = (dir, v, dashed = true) => h('line', Object.assign(dir === 'h' ? { x1: 0, x2: iw, y1: Y(v), y2: Y(v) } : { x1: X(v), x2: X(v), y1: 0, y2: ih },
-    { stroke: '#000', 'stroke-width': hair(), 'shape-rendering': 'crispEdges' }, dashed ? { 'stroke-dasharray': '4 3' } : {}), plot);
+    { stroke: dashed ? STYLE.guide : STYLE.zero, 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, dashed ? { 'stroke-dasharray': '6 4' } : { class: 'zero' }), plot);
   return { svg, g, plot, X, Y, iw, ih, W, H, guide };
 }
 
 /* legend drawn in the top margin; wraps to two rows in narrow panels. items = [{label, fill, shape}] */
-const legW = (it) => 24 + it.label.length * 6.1;
-const legRows = (el, items) => (items.reduce((s, it) => s + legW(it), 0) - 12 > Math.max(200, el.clientWidth || 420) - 64 ? 2 : 1);
+const legW = (it) => 26 + it.label.length * 6.9;
+const legRows = (el, items) => (items.reduce((s, it) => s + legW(it), 0) - 12 > Math.max(200, el.clientWidth || 420) - 80 ? 2 : 1);
 function legendRow(c, items, rows = 1) {
-  let x = 0, y = rows === 2 ? -29 : -14;
+  let x = 0, y = rows === 2 ? -35 : -17;
   items.forEach((it) => {
-    if (rows === 2 && x > 0 && x + legW(it) - 12 > c.iw) { x = 0; y += 15; }
+    if (rows === 2 && x > 0 && x + legW(it) - 12 > c.iw) { x = 0; y += 18; }
     if (it.shape === 'tri') h('path', { d: `M${x + 4},${y - 4.5} l4.5,8 h-9 z`, fill: it.fill, stroke: '#000', 'stroke-width': STYLE.pt }, c.g);
     else h('circle', { cx: x + 4, cy: y, r: 3.5, fill: it.fill, stroke: '#000', 'stroke-width': STYLE.pt }, c.g);
-    h('text', { x: x + 12, y, dy: '0.35em' }, c.g, it.label);
+    h('text', { x: x + 13, y, dy: '0.35em' }, c.g, it.label);
     x += legW(it);
   });
 }
 const RC_LEGEND = [{ label: 'Higher', fill: SIG_UP }, { label: 'Lower', fill: SIG_DOWN }, { label: 'Unchanged', fill: UNCH }, { label: 'Protein expression', fill: EXPR, shape: 'tri' }];
 
-// category labels turn vertical when a band is too narrow for "TLR1-2" at 12 px
-const narrow = (el, n) => (Math.max(200, el.clientWidth || 420) - 64) / n < 46;
+// category labels turn vertical when a band is too narrow for "TLR1-2" at 13 px
+const narrow = (el, n) => (Math.max(200, el.clientWidth || 420) - 80) / n < 50;
 /* --------------------------- bar chart ---------------------------- */
 // o: cats, vals, colors, reps[][], repLabels, err[], ylab, xlab, cut, h, unit
 function barChart(el, o) {
@@ -286,7 +290,7 @@ function barChart(el, o) {
     (o.reps || []).forEach((r) => r.forEach((v) => { if (isFinite(v)) all.push(v); }));
     let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.08 || 0.1; lo -= pad; hi += pad;
     const rot = narrow(el, n);
-    const c = base(el, { h: (o.h || 300) + (rot ? 30 : 0), y: [lo, hi], cats: o.cats, rot, xlab: o.xlab, ylab: o.ylab, m: Object.assign(rot ? { b: 74 } : {}, o.m), title: o.title });
+    const c = base(el, { h: (o.h || 300) + (rot ? 30 : 0), y: [lo, hi], cats: o.cats, rot, xlab: o.xlab, ylab: o.ylab, m: Object.assign(rot ? { b: 82 } : {}, o.m), title: o.title });
     const bw = c.iw / n, w = bw * STYLE.barW;
     for (let k = 0; k < n; k++) {
       const v = o.vals[k], col = o.colors[k], cx = (k + 0.5) * bw;
@@ -336,24 +340,26 @@ function scatter(el, o) {
     if (o.fit) h('line', { x1: c.X(o.fit.x0), y1: c.Y(o.fit.y0), x2: c.X(o.fit.x1), y2: c.Y(o.fit.y1), stroke: o.fit.color, 'stroke-width': STYLE.lw * 4 }, c.g);
     // count boxes centred on a data position, kept inside the panel
     (o.boxes || []).forEach((b) => {
-      const txt = String(b.n), w = txt.length * 7 + 10, x = Math.max(3, Math.min(c.iw - w - 3, c.X(b.x) - w / 2)), y = Math.max(3, Math.min(c.ih - 21, c.Y(b.y) - 9));
-      h('rect', { x, y, width: w, height: 18, rx: 3, fill: b.fill }, c.g);
-      h('text', { x: x + w / 2, y: y + 9, dy: '0.35em', 'text-anchor': 'middle', fill: '#fff' }, c.g, txt);
+      const txt = String(b.n), w = txt.length * 7.6 + 10, x = Math.max(3, Math.min(c.iw - w - 3, c.X(b.x) - w / 2)), y = Math.max(3, Math.min(c.ih - 23, c.Y(b.y) - 10));
+      h('rect', { x, y, width: w, height: 20, rx: 3, fill: b.fill }, c.g);
+      h('text', { x: x + w / 2, y: y + 10, dy: '0.35em', 'text-anchor': 'middle', fill: '#fff' }, c.g, txt);
     });
     if (o.note) { const t = h('text', { x: c.X(o.note.x), y: c.Y(o.note.y), dy: '0.35em', fill: o.note.color }, c.g); h('tspan', { 'font-style': 'italic' }, t, o.note.it); h('tspan', {}, t, o.note.text); }
     (o.counts || []).forEach((ct, q) => {
-      const txt = String(ct.n), w = txt.length * 7 + 10, row = ct.row || 0;
-      const x = ct.side === 'r' ? c.iw - w - 6 : 6, y = 6 + row * 22;
-      h('rect', { x, y, width: w, height: 18, rx: 2, fill: ct.fill, stroke: '#000', 'stroke-width': STYLE.lw }, c.g);
-      h('text', { x: x + w / 2, y: y + 9, dy: '0.35em', 'text-anchor': 'middle', fill: '#fff', 'font-weight': 700 }, c.g, txt);
+      const txt = String(ct.n), w = txt.length * 8 + 10, row = ct.row || 0;
+      const x = ct.side === 'r' ? c.iw - w - 6 : 6, y = 6 + row * 24;
+      h('rect', { x, y, width: w, height: 20, rx: 2, fill: ct.fill, stroke: '#000', 'stroke-width': STYLE.lw }, c.g);
+      h('text', { x: x + w / 2, y: y + 10, dy: '0.35em', 'text-anchor': 'middle', fill: '#fff', 'font-weight': 700 }, c.g, txt);
     });
     (o.marks || []).forEach((mk) => {
       let x = o.x[mk.i], y = o.y[mk.i]; if (!isFinite(x) || !isFinite(y)) return;
       if (o.cap) { x = Math.max(-o.cap.x, Math.min(o.cap.x, x)); y = Math.min(o.cap.y, y); }
       const px = c.X(Math.max(x0, Math.min(x1, x))), py = c.Y(Math.max(y0, Math.min(y1, y)));
-      h('circle', { cx: px, cy: py, r: 5, fill: (o.pal[o.cls[mk.i]] || {}).fill || '#fff', stroke: '#000', 'stroke-width': 1.2, 'data-i': mk.i }, c.g);
+      // the label takes the colour of its point, in regular weight, over a white outline
+      const col = (o.pal[o.cls[mk.i]] || {}).fill || '#fff';
+      h('circle', { cx: px, cy: py, r: 5, fill: col, stroke: '#000', 'stroke-width': 1.2, 'data-i': mk.i }, c.g);
       const right = px < c.iw * 0.7;
-      h('text', { x: px + (right ? 9 : -9), y: py - 7, 'text-anchor': right ? 'start' : 'end', 'font-weight': 700,
+      h('text', { class: 'mark', x: px + (right ? 9 : -9), y: py - 7, 'text-anchor': right ? 'start' : 'end', fill: col,
         stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', 'stroke-linejoin': 'round' }, c.g, mk.label);
     });
     c.svg._tip = o.tip;
@@ -457,30 +463,53 @@ function rcChart(el, g, o = {}) {
     const all = [1.15, -1.15];
     g.rc.res.forEach((r) => idx.forEach((j) => { if (isFinite(r.v[j])) all.push(r.v[j]); }));
     idx.forEach((j) => { if (isFinite(g.rc.wp[j])) all.push(g.rc.wp[j]); });
-    let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.14; lo -= pad; hi += pad;
-    const rot = narrow(el, conds.length), lr = legRows(el, RC_LEGEND);
-    const c = base(el, { h: (o.h || 300) + (rot ? 30 : 0), y: [lo, hi], cats: conds, rot, xlab: 'stimulus (vs M0)', ylab: 'cysteine reactivity, log_{2}(stimulus/M0)', m: Object.assign({ t: lr === 2 ? 43 : 28 }, rot ? { b: 74 } : {}, o.m) });
+    let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+    const rot = narrow(el, conds.length), lr = legRows(el, RC_LEGEND), mt = lr === 2 ? 52 : 34, mb = rot ? 82 : 50, H = (o.h || 300) + (rot ? 30 : 0);
+    // Residue labels follow the T cell portal: above a cysteine with higher reactivity, below one with lower.
+    // Unlike there, a label never lands on a point: it steps past the column's other cysteines, so the names of a
+    // tight group stack beyond it in the same top-to-bottom order as the points. Up to four each way, largest first.
+    const STEP = 12, bwEst = (Math.max(200, el.clientWidth || 420) - 80) / conds.length, maxChars = Math.max(4, Math.floor((bwEst - 6) / 6.2));
+    const short = (t) => (t.length > maxChars ? t.slice(0, maxChars - 1) + '…' : t);
+    const named = idx.map((j) => {
+      const pickDir = (d) => g.rc.res.filter((r) => r.d[j] === d && isFinite(r.v[j])).sort((p, q) => Math.abs(q.v[j]) - Math.abs(p.v[j])).slice(0, 4);
+      const vals = g.rc.res.map((r) => r.v[j]).filter(isFinite).concat(isFinite(g.rc.wp[j]) ? [g.rc.wp[j]] : []);
+      return { up: pickDir(1), down: pickDir(2), top: Math.max(...vals), bot: Math.min(...vals) };
+    });
+    // the axis leaves room for the tallest stack above each column's highest point and below its lowest
+    for (let pass = 0; pass < 2; pass++) named.forEach((n) => {
+      const fu = Math.min(0.4, (n.up.length * STEP + 8) / (H - mt - mb)), fd = Math.min(0.4, (n.down.length * STEP + 8) / (H - mt - mb));
+      if (n.up.length) hi = Math.max(hi, (n.top - fu * lo) / (1 - fu));
+      if (n.down.length) lo = Math.min(lo, (n.bot - fd * hi) / (1 - fd));
+    });
+    const c = base(el, { h: H, y: [lo, hi], cats: conds, rot, xlab: 'stimulus (vs M0)', ylab: 'cysteine reactivity, log_{2}(stimulus/M0)', m: Object.assign({ t: mt }, rot ? { b: mb } : {}, o.m) });
     const bw = c.iw / conds.length, FILL = [UNCH, SIG_UP, SIG_DOWN];
     c.guide('h', 0, false); c.guide('h', 1); c.guide('h', -1);
-    // as in the repo's rc_dotplot: no jitter. Cysteines and the expression triangle share the stimulus
-    // position, and a changed residue is labelled above a gain or below a loss.
+    // as in the repo's rc_dotplot: no jitter. Cysteines and the expression triangle share the stimulus position.
     [0, 2, 1].forEach((pass) => idx.forEach((j, k) => {
-      const labs = [], cx = (k + 0.5) * bw;
+      const cx = (k + 0.5) * bw;
       g.rc.res.forEach((r) => {
         if (r.d[j] !== pass || !isFinite(r.v[j])) return;
-        const cy = c.Y(r.v[j]);
-        h('circle', { cx, cy, r: 3.3, fill: FILL[pass], 'fill-opacity': 0.9, stroke: '#000', 'stroke-width': STYLE.pt,
+        h('circle', { cx, cy: c.Y(r.v[j]), r: 3.3, fill: FILL[pass], 'fill-opacity': 0.9, stroke: '#000', 'stroke-width': STYLE.pt,
           'data-tip': `<b>${g.sym} ${r.res}</b> · ${conds[k]}<br>reactivity log<sub>2</sub>FC = ${fmt(r.v[j])}<br>${['unchanged', 'higher reactivity', 'lower reactivity'][pass]}` }, c.plot);
-        if (pass) labs.push({ cy, up: r.v[j] >= 0, t: r.res });
       });
-      const ups = labs.filter((l) => l.up).sort((p, q) => q.cy - p.cy), downs = labs.filter((l) => !l.up).sort((p, q) => p.cy - q.cy);
-      let prev = Infinity;
-      ups.slice(0, 4).forEach((l) => { const y = Math.min(l.cy - 10, prev - 11); prev = y;
-        h('text', { x: cx, y, dy: '0.35em', 'text-anchor': 'middle', 'font-size': 10, fill: FILL[pass], stroke: '#fff', 'stroke-width': 2.5, 'paint-order': 'stroke' }, c.plot, l.t); });
-      prev = -Infinity;
-      downs.slice(0, 4).forEach((l) => { const y = Math.max(l.cy + 10, prev + 11); prev = y;
-        h('text', { x: cx, y, dy: '0.35em', 'text-anchor': 'middle', 'font-size': 10, fill: FILL[pass], stroke: '#fff', 'stroke-width': 2.5, 'paint-order': 'stroke' }, c.plot, l.t); });
     }));
+    named.forEach((n, k) => {
+      const j = idx[k], cx = (k + 0.5) * bw;
+      // everything the text must not sit on: the column's cysteines, its expression triangle, labels already placed
+      const taken = g.rc.res.filter((r) => isFinite(r.v[j])).map((r) => c.Y(r.v[j]));
+      if (isFinite(g.rc.wp[j])) taken.push(c.Y(g.rc.wp[j]));
+      const place = (list, dir, fill) => {
+        let prev = null;
+        list.map((r) => ({ cy: c.Y(r.v[j]), t: r.res })).sort((p, q) => dir * (p.cy - q.cy)).forEach((l) => {
+          let y = l.cy + dir * 10.5;
+          if (prev != null) y = dir < 0 ? Math.min(y, prev - STEP) : Math.max(y, prev + STEP);
+          for (let moved = true; moved;) { moved = false; for (const t of taken) if (Math.abs(y - t) < 10) { y = t + dir * 10.5; moved = true; } }
+          prev = y; taken.push(y);
+          h('text', { class: 'res', x: cx, y, dy: '0.35em', 'text-anchor': 'middle', 'font-size': 11, fill, stroke: '#fff', 'stroke-width': 2.5, 'paint-order': 'stroke' }, c.plot, short(l.t));
+        });
+      };
+      place(n.up, -1, SIG_UP); place(n.down, 1, SIG_DOWN);
+    });
     idx.forEach((j, k) => {
       if (!isFinite(g.rc.wp[j])) return;
       const cx = (k + 0.5) * bw, cy = c.Y(g.rc.wp[j]);
@@ -490,32 +519,51 @@ function rcChart(el, g, o = {}) {
     legendRow(c, RC_LEGEND, lr);
   });
 }
-// phosphosites, TLR4 vs M0, lollipop per site in sequence order
+// phosphosites, TLR4 vs M0, one bar per site in sequence order
 function phChart(el, g, o = {}) {
   draw(el, () => {
-    const sites = g.ph, n = sites.length, all = [1.15, -1.15];
-    sites.forEach((s) => { if (isFinite(s.fc)) all.push(s.fc); });
+    const sites = g.ph, n = sites.length, all = [1.15, -1.15], labels = D.B.phRepLabels;
+    const errs = sites.map((s) => sem(s.reps));
+    sites.forEach((s, k) => {
+      if (isFinite(s.fc)) { all.push(s.fc); if (isFinite(errs[k])) all.push(s.fc + errs[k], s.fc - errs[k]); }
+      s.reps.forEach((r) => { if (isFinite(r)) all.push(r); });
+    });
     let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
     // past 22 sites only the significant ones are named, strongest first, skipping any that would collide
-    const rot = n > 5, bw0 = (Math.max(200, el.clientWidth || 420) - 64) / n, used = [];
+    const rot = n > 5, bw0 = (Math.max(200, el.clientWidth || 420) - 80) / n, used = [];
     let cats = sites.map((s) => s.res);
     if (n > 22) {
       cats = sites.map(() => '');
       sites.map((s, k) => ({ s, k })).filter((q) => q.s.cls).sort((a, b) => Math.abs(b.s.fc) - Math.abs(a.s.fc)).forEach((q) => {
-        const x = q.k * bw0; if (used.every((u) => Math.abs(u - x) >= 13)) { used.push(x); cats[q.k] = q.s.res; }
+        const x = q.k * bw0; if (used.every((u) => Math.abs(u - x) >= 15)) { used.push(x); cats[q.k] = q.s.res; }
       });
     }
     const longest = Math.max(4, ...cats.map((t) => t.length));
     const c = base(el, { h: o.h || 300, y: [lo, hi], cats, rot, xlab: 'phosphosite', ylab: 'phosphorylation, log_{2}(TLR4/M0)',
-      m: Object.assign({ t: 28, b: rot ? Math.min(120, 30 + longest * 6.2) : 44 }, o.m) });
-    const bw = c.iw / n, FILL = [UNCH, SIG_DOWN, SIG_UP];
-    c.guide('h', 0, false); c.guide('h', 1); c.guide('h', -1);
+      m: Object.assign({ t: 34, b: rot ? Math.min(130, 34 + longest * 7) : 50 }, o.m) });
+    // a bar per site with its SEM and the replicate channels, as the proteome panel draws a stimulus;
+    // the channels keep a fixed left-to-right order (donor by donor), they are not jittered
+    // a protein with one or two sites keeps bars about as wide as the seven-stimulus panels draw them
+    const bw = c.iw / n, w = Math.max(2, Math.min(56, bw * STYLE.barW)), FILL = [UNCH, SIG_DOWN, SIG_UP];
+    const pr = n > 40 ? 1.4 : n > 12 ? 2 : 3, cap = Math.min(4, w * 0.35);
     sites.forEach((s, k) => {
-      if (!isFinite(s.fc)) return; const cx = (k + 0.5) * bw;
-      h('line', { x1: cx, x2: cx, y1: c.Y(0), y2: c.Y(s.fc), stroke: '#000', 'stroke-width': STYLE.lw }, c.plot);
-      h('circle', { cx, cy: c.Y(s.fc), r: n > 40 ? 2.6 : 3.6, fill: FILL[s.cls], stroke: '#000', 'stroke-width': STYLE.pt,
-        'data-tip': `<b>${g.sym} ${esc(s.res)}</b><br>log<sub>2</sub>(TLR4/M0) = ${fmt(s.fc)}<br>p = ${fmtP(s.lp)}` }, c.plot);
+      const cx = (k + 0.5) * bw, col = FILL[s.cls];
+      if (isFinite(s.fc)) {
+        h('rect', { x: cx - w / 2, y: c.Y(Math.max(s.fc, 0)), width: w, height: Math.abs(c.Y(s.fc) - c.Y(0)), fill: col, 'fill-opacity': 0.7,
+          stroke: '#000', 'stroke-width': hair(), 'shape-rendering': 'crispEdges',
+          'data-tip': `<b>${g.sym} ${esc(s.res)}</b><br>log<sub>2</sub>(TLR4/M0) = ${fmt(s.fc)}<br>p = ${fmtP(s.lp)}` }, c.plot);
+        if (isFinite(errs[k])) {
+          const a = c.Y(s.fc + errs[k]), b = c.Y(s.fc - errs[k]);
+          h('path', { d: `M${cx},${a}V${b}M${cx - cap},${a}h${2 * cap}M${cx - cap},${b}h${2 * cap}`, stroke: '#000', 'stroke-width': STYLE.lw, fill: 'none' }, c.plot);
+        }
+      }
+      s.reps.forEach((r, q) => {
+        if (!isFinite(r)) return;
+        h('circle', { class: 'rep', cx: cx + (q / (s.reps.length - 1) - 0.5) * w * 0.62, cy: c.Y(r), r: pr, fill: col, stroke: '#000', 'stroke-width': STYLE.pt,
+          'data-tip': `${g.sym} ${esc(s.res)} · ${labels[q]}<br>log<sub>2</sub>(TLR4/M0) = ${fmt(r)}` }, c.plot);
+      });
     });
+    c.guide('h', 0, false); c.guide('h', 1); c.guide('h', -1);
     legendRow(c, RC_LEGEND.slice(0, 3), 1);
   });
 }

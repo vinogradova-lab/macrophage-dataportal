@@ -80,6 +80,13 @@ FILES = {
         ["protein, residue: gene symbol and phosphosite",
          "log2_fc, neg_log10_p: TLR4 (LPS) vs M0 after normalising to whole-proteome expression",
          "regulation: Significant Up / Down = p < 0.05 and more than 2-fold"]),
+    "phospho_replicates.csv": (
+        "Phosphoproteomics replicates", "each TLR4 TMT channel as a log₂ ratio to that donor’s mean M0",
+        table("phospho_replicates").select("protein", "residue", "donor", "channel", *r4("log2_fc")),
+        ["donor, channel: 4 donors, three TMT channels each; a site is quantified in two to four donors",
+         "log2_fc: log2 of the TLR4 channel over the mean of that donor's M0 channels",
+         "These are the points drawn over the bars; the bar itself is log2_fc in phospho.csv,",
+         "  the ratio of the pooled TLR4 and M0 means."]),
     "metabolomics.csv": (
         "Polar metabolomics", "TLR4 vs M0 for 179 metabolites: annotations, per-sample intensities and statistics (the Data S3 sheet)",
         table("metabolomics"),

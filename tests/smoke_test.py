@@ -58,10 +58,12 @@ check('fn toggle is offered', !$('#fn-more').hidden);
 const clamped = $('#fn').clientHeight; $('#fn-more').click();
 check('fn expands', $('#fn').clientHeight > clamped && $('#fn-more').textContent === 'Show less');
 
-// every dataset renders for a stimulus with no reactivity or phospho data
+// both datasets render for a stimulus with no reactivity data; there is no phosphoproteome volcano
 pickStimulus('TLR9');
-for (const ds of DATASETS) { setDataset(ds); renderVolcano(); }
-check('phospho volcano stays on TLR4', $('#vol-title').textContent.includes('TLR4'));
+for (const ds of DATASETS) { setDataset(ds); renderVolcano(); check(ds + ' volcano follows the stimulus', $('#vol-title').textContent.includes('TLR9') && $('#vol-body circle')); }
+check('the volcano offers proteome and transcriptome only', $$('#ds-seg button').map((b) => b.dataset.ds).join() === 'wp,rna');
+location.hash = '#ds=ph'; applyHash(); check('an old phospho-volcano address falls back to the proteome', state.ds === 'wp' && location.hash === '');
+pickStimulus('TLR9');
 setDataset('rna'); renderVolcano(); check('a plot with no hits says so', !$('#vol-none').hidden);
 setDataset('wp'); renderVolcano(); check('and stops saying so when there are hits', $('#vol-none').hidden);
 check('RNA volcano axis is trimmed', extent('rna', ['TLR4', 'STING']).ym < 80);
@@ -179,8 +181,13 @@ def check_download_files() -> list:
 
 def main() -> int:
     bad = check_download_files()
+    # the page's icons must be the files it links to
+    page = (REPO / "site/index.html").read_text()
+    for icon in ("assets/favicon.png", "assets/apple-touch-icon.png"):
+        if f'href="{icon}"' not in page or not (REPO / "site" / icon).exists():
+            bad.append(f"icon missing or not linked: {icon}")
     if bad:
-        print("FAIL: " + "; ".join(bad) + " (run etl/build_downloads.py)")
+        print("FAIL: " + "; ".join(bad) + " (run etl/build_downloads.py; icons come from etl/compose_study_design.py)")
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         built = Path(tmp) / "portal.html"

@@ -103,13 +103,8 @@ const D = (() => {
     });
   }
 
-  // dataset-wide scatter data: ds = 'wp' | 'rna' | 'ph'
+  // dataset-wide scatter data: ds = 'wp' | 'rna'
   function volcano(ds, cond) {
-    if (ds === 'ph') {
-      const m = phFc.length, cls = new Int8Array(m);
-      for (let i = 0; i < m; i++) cls[i] = sigCls(phFc[i], phLp[i], 1);
-      return { n: m, x: phFc, y: phLp, cls, cut: 1, symOf: (i) => B.phSym[B.phGene[i]], label: (i) => B.phSym[B.phGene[i]] + ' ' + B.phRes[i] };
-    }
     const j = B.cond.indexOf(cond), x = new Float32Array(n), y = new Float32Array(n), cls = new Int8Array(n);
     for (let i = 0; i < n; i++) {
       const o = i * nC + j;
@@ -134,7 +129,6 @@ const D = (() => {
 
   function counts(ds) {
     return B.cond.map((c) => {
-      if (ds === 'ph' && c !== 'TLR4') return { cond: c, up: null, down: null };
       if (ds === 'rc') {
         const j = B.rcCond.indexOf(c); if (j < 0) return { cond: c, up: null, down: null };
         let up = 0, down = 0;
@@ -368,7 +362,7 @@ function scatter(el, o) {
 }
 const VPAL = [{ fill: NS, op: 0.4 }, { fill: SIG_DOWN, op: 0.9 }, { fill: SIG_UP, op: 0.9 }, { fill: '#F58420', op: 0.9 }, { fill: EXPR, op: 0.95, r: 2.8 }];
 
-// Axis extent over several comparisons, for shared axes. kind: 'wp' | 'rna' | 'ph'.
+// Axis extent over several comparisons, for shared axes. kind: 'wp' | 'rna'.
 // RNA-seq has a handful of genes near -log10(padj) = 300 that would flatten everything else, so its axes stop
 // at the 99.5th percentile of significance and the 99.9th of |fold change| (cap: true tells the chart to draw
 // the genes beyond at the limit).
@@ -383,10 +377,10 @@ function extent(kind, conds) {
 function volcanoChart(el, o) {
   const v = D.volcano(o.ds, o.cond), ext = o.xm ? o : extent(o.ds, [o.cond]), xm = ext.xm, ym = ext.ym; let cls = v.cls, up = 0, down = 0;
   for (let i = 0; i < v.n; i++) { if (cls[i] === 2) up++; else if (cls[i] === 1) down++; }
-  if (o.ds !== 'ph' && o.setBit != null) { cls = Int8Array.from(cls); for (let i = 0; i < v.n; i++) if ((D.setmask[i] >> o.setBit) & 1 && cls[i] > 0) cls[i] = 4; }
+  if (o.setBit != null) { cls = Int8Array.from(cls); for (let i = 0; i < v.n; i++) if ((D.setmask[i] >> o.setBit) & 1 && cls[i] > 0) cls[i] = 4; }
   const marks = [];
   if (o.mark) for (let i = 0; i < v.n; i++) if (v.symOf(i) === o.mark && isFinite(v.x[i])) marks.push({ i, label: v.label(i) });
-  const what = { wp: 'protein expression', rna: 'mRNA', ph: 'phosphorylation' }[o.ds];
+  const what = { wp: 'protein expression', rna: 'mRNA' }[o.ds];
   scatter(el, {
     x: v.x, y: v.y, cls, pal: VPAL, order: [0, 1, 2, 4], square: true, maxSide: o.maxSide || 520, m: o.m,
     xr: [-xm * 1.08, xm * 1.08], yr: [0, ym * 1.1], cap: ext.cap ? { x: xm, y: ym } : null,

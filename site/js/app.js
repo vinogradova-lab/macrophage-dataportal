@@ -2,7 +2,8 @@
    dataset-wide plots, a protein view appears once a protein is picked, and the view is kept in the URL.
    Data access and chart drawing live in charts.js; BUNDLE, DOWNLOADS and STUDY_DESIGN come from data/. */
 
-const DATASETS = ['wp', 'rna', 'ph'];
+// the dataset-wide volcano; phosphorylation is shown per protein only
+const DATASETS = ['wp', 'rna'];
 const DEFAULT_COMP = 'TLR4';
 // protein: null on the home view. comp: the one stimulus the volcano and RNA-vs-protein plots show.
 const state = { protein: null, ds: 'wp', comp: DEFAULT_COMP };
@@ -129,15 +130,14 @@ const VOL_NOTE = {
   wp: 'Each point is a protein. Dashed lines: p = 0.05 and the 1.5-fold cutoff. Click a point to open the protein.',
   rna: 'Each point is a gene whose protein was also quantified. Dashed lines: adjusted p = 0.05 and the 2-fold cutoff. ' +
     'The axes stop at the 99.5th percentile of significance and the 99.9th of fold change; genes beyond are drawn at the limit, and their tooltips give the true values.',
-  ph: 'Each point is a phosphosite, normalised to protein expression. Dashed lines: p = 0.05 and the 2-fold cutoff. Phosphoproteomics was run for TLR4 only, so this plot stays on TLR4.',
 };
-const VOL_UNIT = { wp: 'protein', rna: 'gene', ph: 'phosphosite' };
+const VOL_UNIT = { wp: 'protein', rna: 'gene' };
 // side of the two square plots, in px: compact enough that both, with captions, fit one screen
 const PLOT_SIDE = 360;
 const plotTitle = (what, c) => `${what} <span class="vs">${swatch(COLS[c])}${c} vs M0</span>`;
 function setDataset(ds) { state.ds = ds; $$('#ds-seg button').forEach((b) => b.classList.toggle('on', b.dataset.ds === ds)); }
 function renderVolcano() {
-  const c = state.ds === 'ph' ? 'TLR4' : state.comp, el = $('#vol-body');
+  const c = state.comp, el = $('#vol-body');
   $('#vol-title').innerHTML = plotTitle('Volcano', c);
   $('#vol-note').textContent = VOL_NOTE[state.ds];
   const r = volcanoChart(el, { ds: state.ds, cond: c, mark: state.protein, onPick: openProtein, maxSide: PLOT_SIDE });

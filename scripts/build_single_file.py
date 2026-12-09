@@ -29,10 +29,14 @@ def main(out: Path) -> None:
     html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', css, html)
     html = re.sub(r'<script src="([^"]+)"></script>', js, html)
     html = re.sub(r'src="(assets/[^"]+\.png)"', img, html)
+    # the tab icon travels with the file; the home-screen icon is for the hosted site only
+    html = re.sub(r'(<link rel="icon"[^>]*) href="(assets/[^"]+\.png)"',
+                  lambda m: m.group(1) + ' href="data:image/png;base64,' + base64.b64encode((SITE / m.group(2)).read_bytes()).decode() + '"', html)
+    html = re.sub(r'<link rel="apple-touch-icon"[^>]*>\n', '', html)
     # one file cannot carry site/downloads/, so the page shows where the files are instead of dead links
     assert "<body>" in html
     html = html.replace("<body>", "<body data-single-file>", 1)
-    assert 'src="assets/' not in html and "<script src=" not in html, "something was not inlined"
+    assert 'src="assets/' not in html and 'href="assets/' not in html and "<script src=" not in html, "something was not inlined"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html)
     print(f"{out} ({out.stat().st_size / 1e6:.2f} MB)")

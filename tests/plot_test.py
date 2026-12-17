@@ -9,6 +9,7 @@ which are written straight from the parquet. Nothing in that path goes through t
 """
 import csv
 import math
+import os
 import re
 import sys
 import tempfile
@@ -555,8 +556,9 @@ def zoom(b, pub):
     check("every protein panel names the protein", len(heads) == 4 and all(t.endswith("— " + name) for t in heads), heads)
     check("both dataset-wide plots name it", b.js("['#vol-body', '#cross-body'].every((q) => { const t = $(q + ' .textpoint text'); return t && t.textContent === state.protein; })"))
 
-    # both halves of a double-click land on a point, and only the zoom changes
-    for sel in (VOL, CROSS):
+    # both halves of a double-click land on a point, and only the zoom changes; also with a slow hand or a slow computer
+    slowest = 1 if os.environ.get("CI") else 6   # the CI runner is slow as it is
+    for sel, gap, slow in ((VOL, 0.1, 1), (CROSS, 0.1, 1), (VOL, 0.25, 1), (CROSS, 0.1, slowest)):
         page.show("NFKB2")
         l, t, w, h = center(sel)
         home = rng(sel)
@@ -565,11 +567,13 @@ def zoom(b, pub):
         p = min((q for q in page.read(sel)["pts"] if q["trace"] != "mark"), key=lambda q: math.hypot(q["x"] - l - w / 2, q["y"] - t - h / 2))
         check(f"{sel} is zoomed before the double-click", not near(home, rng(sel)))
         check(f"{sel} the pointer is on a point", hover(sel, p["x"], p["y"]))
-        b.mouse("mousePressed", p["x"], p["y"], button="left", buttons=1, clickCount=1)
-        b.mouse("mouseReleased", p["x"], p["y"], button="left", clickCount=1)
-        time.sleep(0.12)   # as a hand does it
-        b.mouse("mousePressed", p["x"], p["y"], button="left", buttons=1, clickCount=2)
-        b.mouse("mouseReleased", p["x"], p["y"], button="left", clickCount=2)
+        b.send("Emulation.setCPUThrottlingRate", rate=slow)
+        for k in (1, 2):
+            b.mouse("mousePressed", p["x"], p["y"], button="left", buttons=1, clickCount=k)
+            b.mouse("mouseReleased", p["x"], p["y"], button="left", clickCount=k)
+            time.sleep(gap)
+        time.sleep(0.5 * slow)
+        b.send("Emulation.setCPUThrottlingRate", rate=1)
         time.sleep(0.8)
         b.js("settle()")
         check(f"{sel} double-click on a point only zooms out", b.js("state.protein") == "NFKB2" and near(home, rng(sel), 1e-6), (b.js("state.protein"), rng(sel)))

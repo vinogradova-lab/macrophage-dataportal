@@ -181,7 +181,8 @@ document.addEventListener('mousemove', (e) => {
 // On a touch screen a swipe over a plot scrolls the page, so there the toolbar is always shown and dragging does
 // nothing until Zoom or Pan is picked in it.
 const TOUCH = matchMedia('(pointer: coarse)').matches;
-const PLOT_OPTS = { displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'], displayModeBar: TOUCH ? true : 'hover' };
+const PLOT_OPTS = { displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'], displayModeBar: TOUCH ? true : 'hover',
+  doubleClickDelay: 500 };   // the usual system setting; Plotly's 300 ms takes an unhurried double-click for two clicks
 // room above the panel for the toolbar, so it never covers a count or the legend
 const TOOLBAR = 24;
 
@@ -330,15 +331,18 @@ function scatter(el, o) {
     if (o.fit) shapes.push({ type: 'line', name: 'fit', xref: 'x', yref: 'y', x0: o.fit.x0, y0: o.fit.y0, x1: o.fit.x1, y1: o.fit.y1, line: { color: o.fit.color, width: STYLE.lw * 4 } });
     return { data, follow, layout: frame(W, side + 62, { l, r: W - l - side }, { hoverdistance: 5, xaxis: axis(o.xr, o.xlab, belowPanel), yaxis: axis(o.yr, o.ylab), shapes, annotations: notes }) };
   });
-  // A click opens the protein named in the tooltip (hoverdistance keeps that to points under the pointer). It waits out
-  // Plotly's 300 ms double-click window, since the first half of a double-click, which zooms out, is also a click.
+  // A click opens the protein named in the tooltip (hoverdistance keeps that to points under the pointer). It waits a
+  // moment, since the first half of a double-click, which zooms out, is also a click: a second press calls it off,
+  // and opens nothing itself. Presses are told apart by their own time stamps, which hold on a slow computer too.
   if (o.onClick) {
-    let timer = 0, doubled = 0;
     el.on('plotly_click', (e) => {
-      const p = e.points && e.points[0]; clearTimeout(timer);
-      if (p && p.customdata != null && Date.now() - doubled > 50) timer = setTimeout(() => o.onClick(p.customdata), 320);
+      const p = e.points && e.points[0]; clearTimeout(el._opening);
+      if (p && p.customdata != null && !el._second) el._opening = setTimeout(() => o.onClick(p.customdata), 320);
     });
-    el.on('plotly_doubleclick', () => { clearTimeout(timer); doubled = Date.now(); });
+    if (!el._press) {
+      el._press = (e) => { clearTimeout(el._opening); el._second = e.timeStamp - el._pressed < PLOT_OPTS.doubleClickDelay; el._pressed = e.timeStamp; };
+      el.addEventListener('mousedown', el._press, true);
+    }
   }
 }
 const VPAL = [{ fill: NS, op: 0.4 }, { fill: SIG_DOWN, op: 0.9 }, { fill: SIG_UP, op: 0.9 }, { fill: '#F58420', op: 0.9 }, { fill: EXPR, op: 0.95, r: 2.8 }];

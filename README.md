@@ -115,9 +115,10 @@ The schematic (`site/data/study_design.js`, `site/assets/study_design.png`) is c
 CI cannot reach the Illustrator file it is made from.
 
 Custom domain, as for the T cell portal (which is GitHub Pages behind
-`tcell-dysfunction-portal.rockefeller.edu`, not a separate host): ask Rockefeller IT for a DNS
-CNAME record pointing the chosen name at `vinogradova-lab.github.io`, then enter the name under
-Settings -> Pages -> Custom domain and tick "Enforce HTTPS" once the certificate is issued.
+`tcell-dysfunction-portal.rockefeller.edu`, not a separate host): Rockefeller IT has
+pointed `macrophage-activation-portal.rockefeller.edu` at `vinogradova-lab.github.io` (DNS CNAME). Signed in
+as `vinogradova-lab`, enter that name under this repo's Settings -> Pages -> Custom domain and tick
+"Enforce HTTPS" once the certificate is issued. No CNAME file is needed with a GitHub Actions deploy.
 
 ## How the page works
 

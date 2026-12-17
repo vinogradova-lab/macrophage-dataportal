@@ -103,7 +103,7 @@ function fnMore() {
 // what each panel draws, shown under it
 const PANEL_NOTE = {
   wp: 'Bar: fold change across 3 donors. Points: TMT channels. Error bar: SEM of the points. Dashed lines: the 1.5-fold cutoff.',
-  rna: 'Bar: DESeq2 fold change; error bar: its standard error. Points: the 3 donors, from normalised counts against the mean M0. Dashed lines: the 2-fold cutoff.',
+  rna: 'Bar: DESeq2 fold change; error bar: its standard error. Points: the 3 donors, from normalised counts against the mean M0. Points without a bar: the published table (Data S1) has no fold change there, mostly because DESeq2’s estimate was for a duplicate copy of the gene on an alternate contig. Dashed lines: the 2-fold cutoff.',
   rc: 'Circle: one cysteine; triangle: the protein’s expression change. Higher or Lower marks a cysteine whose reactivity differs from the protein’s other cysteines and from its expression following the manuscript’s criteria. Hover a point for the residue.',
   ph: 'Bar: one phosphosite, normalised to protein expression. Points: TMT channels. Error bar: SEM of the points. Higher or Lower: beyond 2-fold (dashed lines) with p < 0.05. Measured for TLR4 only.',
 };
@@ -112,16 +112,17 @@ function renderProtein() {
   fnMore();
   const g = PROTEIN;
   const panels = [
-    ['Whole proteome', g.wp, (el) => wpBars(el, g), `No whole-proteome data for ${esc(g.sym)}.`, PANEL_NOTE.wp],
-    ['Bulk RNA-seq', g.rna, (el) => rnaBars(el, g), `No RNA-seq data for ${esc(g.sym)}.`, PANEL_NOTE.rna],
-    ['Cysteine reactivity', g.rc, (el) => rcChart(el, g), `No cysteine-reactivity data for ${esc(g.sym)}.`, PANEL_NOTE.rc],
-    ['Phosphorylation (TLR4 vs M0)', g.ph, (el) => phChart(el, g), `No phosphosite data for ${esc(g.sym)}.`, PANEL_NOTE.ph],
+    ['Whole proteome', g.wp, (el) => wpBars(el, g), `No whole-proteome data for ${esc(g.sym)}.`, PANEL_NOTE.wp, 'whole_proteome'],
+    ['Bulk RNA-seq', g.rna, (el) => rnaBars(el, g), `No RNA-seq data for ${esc(g.sym)}.`, PANEL_NOTE.rna, 'rna'],
+    ['Cysteine reactivity', g.rc, (el) => rcChart(el, g), `No cysteine-reactivity data for ${esc(g.sym)}.`, PANEL_NOTE.rc, 'reactivity'],
+    ['Phosphorylation (TLR4 vs M0)', g.ph, (el) => phChart(el, g), `No phosphosite data for ${esc(g.sym)}.`, PANEL_NOTE.ph, 'phospho'],
   ];
   const box = $('#charts'); box.innerHTML = '';
-  panels.forEach(([title, has, drawPanel, msg, note]) => {
+  panels.forEach(([title, has, drawPanel, msg, note, file]) => {
     const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `<h3 class="chart-title">${title}</h3>` + (has ? `<div class="plot"></div><p class="cap">${note}</p>` : `<p class="no-data">${msg}</p>`);
-    box.appendChild(card); if (has) drawPanel($('.plot', card));
+    card.innerHTML = `<h3 class="chart-title">${title} — ${esc(g.sym)}</h3>` + (has ? `<div class="plot"></div><p class="cap">${note}</p>` : `<p class="no-data">${msg}</p>`);
+    box.appendChild(card); if (!has) return;
+    const plot = $('.plot', card); plot.dataset.file = `${g.sym}_${file}`; drawPanel(plot);
   });
 }
 
@@ -140,6 +141,7 @@ function renderVolcano() {
   const c = state.comp, el = $('#vol-body');
   $('#vol-title').innerHTML = plotTitle('Volcano', c);
   $('#vol-note').textContent = VOL_NOTE[state.ds];
+  el.dataset.file = `volcano_${state.ds === 'wp' ? 'whole_proteome' : 'rna'}_${c}`;
   const r = volcanoChart(el, { ds: state.ds, cond: c, mark: state.protein, onPick: openProtein, maxSide: PLOT_SIDE });
   // a plot with nothing past the cutoffs says so, instead of looking broken (RNA-seq for TLR9)
   $('#vol-none').hidden = !!(r.up || r.down);
@@ -147,6 +149,7 @@ function renderVolcano() {
 }
 function renderCross() {
   $('#cross-title').innerHTML = plotTitle('RNA vs protein', state.comp);
+  $('#cross-body').dataset.file = `rna_vs_protein_${state.comp}`;
   crossChart($('#cross-body'), { cond: state.comp, mark: state.protein, onPick: openProtein, maxSide: PLOT_SIDE });
 }
 
@@ -163,12 +166,12 @@ $('#ds-seg').onclick = (e) => {
 // page (scripts/build_single_file.py marks <body>) has no files beside it, so it points to the hosted portal.
 const singleFile = document.body.dataset.singleFile !== undefined;
 const fileSize = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB');
-$('#files-intro').innerHTML = 'Processed data as CSV. Fold changes are log₂ of stimulus over M0. ' +
+$('#files-intro').innerHTML = 'Processed data as CSV, and the summary tables as one Excel workbook. Fold changes are log₂ of stimulus over M0. ' +
   (singleFile ? 'The files are served by the hosted portal; this single-file copy does not carry them.'
     : 'Every column is described in the <a href="downloads/README.txt">README</a>.');
 $('#file-list').innerHTML = '<tr><th>Table</th><th>Contents</th><th class="num">Rows</th><th class="num">Size</th><th>Download</th></tr>' +
   DOWNLOADS.map((f) => `<tr><td>${f.label}</td><td>${f.note}</td><td class="num">${f.rows ? f.rows.toLocaleString() : ''}</td><td class="num">${fileSize(f.bytes)}</td>` +
-    (singleFile ? '<td class="soon">on the hosted portal</td>' : `<td><a href="downloads/${f.file}" download>${f.file.endsWith('.zip') ? 'ZIP' : 'CSV'}</a></td>`) + '</tr>').join('');
+    (singleFile ? '<td class="soon">on the hosted portal</td>' : `<td><a href="downloads/${f.file}" download>${f.file.split('.').pop().toUpperCase()}</a></td>`) + '</tr>').join('');
 mountSearch($('#search'), $('#suggestions'), openProtein);
 mountStudyDesign($('#study-design'));
 drawStimulus();

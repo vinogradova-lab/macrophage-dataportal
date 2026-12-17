@@ -1,3 +1,5 @@
-# for etl/build_bundle.py (data/parquet -> site/data/bundle.js); this is all CI needs
+# for etl/build_bundle.py and etl/build_downloads.py (data/parquet -> generated site files); this is all CI needs
 numpy>=2
 polars==1.24.0
+# the Excel workbook among the downloads
+xlsxwriter>=3.2

@@ -130,3 +130,6 @@ table.hits td.num, table.hits th.num { text-align: right; font-variant-numeric: 
 @media (max-width: 1000px) { .nav .try { display: none; } }
 @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .nav-row { flex-wrap: wrap; } .search-box { width: 100%; } }
+
+/* touch screens: a swipe that starts on an axis scrolls the page too (js/charts.js, TOUCH) */
+@media (pointer: coarse) { .js-plotly-plot .draglayer .drag:not(.nsewdrag) { pointer-events: none !important; } }

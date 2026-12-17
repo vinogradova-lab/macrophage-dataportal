@@ -72,24 +72,28 @@ for u, c, d, t, v in wr.iter_rows():
 rfc = np.full((n, len(COND)), np.nan)
 rse = np.full((n, len(COND)), np.nan)
 rlp = np.full((n, len(COND)), np.nan)
-ens_of = {}
+gene_at = {}   # (protein, condition) -> the gene its bar comes from
 for c, s, e, f, se, p in table("rna").select("condition", "gene_symbol", "gene_id", "log2_fc", "lfc_se", "padj").iter_rows():
     i = sidx.get(s)
     if i is None:
         continue
     j = COND.index(c)
-    ens_of[e] = i
+    gene_at[i, j] = e
     rfc[i, j] = nan(f)
     rse[i, j] = nan(se)
     rlp[i, j] = -np.log10(max(p, 1e-300)) if p is not None and p == p else np.nan
 
-rr = table("rna_replicates").filter(pl.col("gene_id").is_in(list(ens_of)))
+# The points of a bar come from the same gene as the bar. Where DESeq2 gives no estimate there is no bar, and the
+# points are those of the gene the symbol has in the other conditions.
+gene_of = {i: e for (i, _), e in gene_at.items()}
+rows_of = {}
+for (i, e) in gene_of.items():
+    for j in range(len(COND)):
+        rows_of.setdefault((gene_at.get((i, j), e), j), []).append(i)
 rnarep = np.full((n, len(COND), len(RNA_DONORS)), np.nan)
-for j, c in enumerate(COND):
-    for di, d in enumerate(RNA_DONORS):
-        part = rr.filter((pl.col("condition") == c) & (pl.col("donor") == d))
-        rows = np.array([ens_of[e] for e in part["gene_id"].to_list()])
-        rnarep[rows, j, di] = part["log2_fc"].to_numpy()
+for e, c, d, v in table("rna_replicates").select("gene_id", "condition", "donor", "log2_fc").iter_rows():
+    for i in rows_of.get((e, COND.index(c)), ()):
+        rnarep[i, COND.index(c), RNA_DONORS.index(d)] = nan(v)
 
 # ---------------------------------------------------------------- reactivity: residues grouped under their protein
 DIR = {"unchanged": 0, "Higher": 1, "Lower": 2}

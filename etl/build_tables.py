@@ -13,6 +13,7 @@ Sources
                      and the per-channel ratio table under dev/test_data (replicate points)
     RNA-seq          load_deg(condition) for the DESeq2 log2FoldChange, lfcSE and padj;
                      rna/counts_27samples.tsv for the replicate points
+                     build_rna_seq() of rna/build_data_s1.py (sheet S1-1, for the Excel download)
     reactivity       RC_LONG_FORMAT
     phospho          phosphoproteomics/normalized_phosphorylation_table.csv (sites and their channels)
     metabolomics     build_metabolomics() of metabolomics/build_data_s3.py (the Data S3 sheet)
@@ -91,9 +92,20 @@ write("whole_proteome_replicates", pl.concat(parts).with_columns(pl.col("channel
 print("donors", donors)
 
 # ---------------------------------------------------------------- RNA (DESeq2)
+# Genes are chosen as in the published table, Data S1 (rna/build_data_s1.py, whose constants are used here).
+# DESeq2 was run on an annotation that repeats some genes on alternate contigs, and its coding tables hold one
+# copy per symbol and comparison, not always the same one. Only primary-assembly genes are kept, so a symbol
+# whose copy in a comparison was an alternate one has no fold change there, as in Data S1.
+# The two copies of a pseudoautosomal gene are interchangeable; both go under the id of the X copy.
+sys.path.insert(0, str(REPO_ROOT / "rna"))
+s1 = importlib.import_module("build_data_s1")
 parts = []
 for j, c in enumerate(COND):
     d = load_deg(c)
+    primary = d["chr"].astype(str).isin(s1.PRIMARY_CONTIGS)
+    print(c, "RNA rows off the primary assembly, dropped:", int((~primary).sum()))
+    d = d[primary].copy()
+    d["gene.id"] = d["gene.id"].str.removesuffix(s1.PAR_Y_SUFFIX)
     if j == 0:
         print("is.significant rule check:",
               pd.crosstab(d["is.significant"], (d["padj"] < 0.05) & (d["log2FoldChange"].abs() >= 1)).to_dict())
@@ -106,8 +118,13 @@ for j, c in enumerate(COND):
         "padj": d["padj"].to_numpy(dtype=float),
     }))
 rna = pl.concat(parts)
+assert not rna.select("gene_id", "condition").is_duplicated().any(), "a gene has two rows in one comparison"
 write("rna", rna)
 print("RNA genes", rna["gene_id"].n_unique())
+
+# the published sheet itself, for the Excel download
+sheet = s1.build_rna_seq()
+write("rna_s1", pl.from_pandas(sheet.assign(chr=sheet["chr"].astype(str))))
 
 # Replicate points, following the T cell portal (etl/build_db.py: build_rna_replicates): raw counts,
 # DESeq2 median-of-ratios size factors, log2(count + 0.5), minus the mean of the gene's M0 replicates.

@@ -24,7 +24,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # data/parquet/ is plain git (about 8 MB), so a default checkout has the tables
+      # data/parquet/ is plain git (about 14 MB), so a default checkout has the tables
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -38,9 +38,11 @@ jobs:
       - name: Build the download files
         run: python etl/build_downloads.py
       # a failing test must not reach Pages. The runner image ships Google Chrome,
-      # which tests/smoke_test.py finds on PATH.
+      # which tests/browser.py finds on PATH.
       - name: Smoke test
         run: python tests/smoke_test.py
+      - name: Plot test (numbers, legibility, zoom)
+        run: python tests/plot_test.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

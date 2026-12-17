@@ -2,22 +2,33 @@
 
     python etl/build_downloads.py
 
-Writes site/downloads/ (one CSV per table, README.txt, and a zip of them all) and
+Writes site/downloads/ (one CSV per table, README.txt, a zip of them all, and one Excel workbook of
+the summary tables) and
 site/data/downloads.js, the list the page reads to draw the table with row counts and sizes.
 Needs only this repo and requirements.txt, so CI runs it next to build_bundle.py.
 
 The CSVs are the parquet tables in long form, with the protein or gene symbol joined on. Fold
 changes and -log10 p-values are rounded to four decimals; adjusted p-values are left as they are.
 Metabolomics and IP-MS are written unchanged, as the supplementary sheets they come from.
+The workbook holds the same values unrounded, in the wide layout of the supplementary data files; its
+RNA sheet is sheet S1-1 of Data S1.
 """
+import datetime
 import json
 import zipfile
 
 import polars as pl
+import polars.selectors as cs
+import xlsxwriter
 
-from common import DOWNLOADS, DOWNLOADS_MANIFEST, PARQUET
+from common import DOWNLOADS, DOWNLOADS_MANIFEST, PARQUET, SETS
 
 ZIP_NAME = "macrophage_activation_data.zip"
+# For readers who work in Excel, where opening a CSV can turn gene symbols such as SEPT1 into dates.
+# Laid out like the manuscript's supplementary workbooks; the replicate points are left as CSV.
+XLSX_NAME = "macrophage_activation_summary.xlsx"
+# the order of the stimulus blocks in Data S1 and S2
+XLSX_COND = ["TLR1-2", "STING", "TLR3", "TLR4", "TLR7", "TLR8", "TLR9"]
 MANUSCRIPT = "https://www.biorxiv.org/content/10.64898/2026.09.25.754469v1"
 
 
@@ -55,7 +66,9 @@ FILES = {
     "rna.csv": (
         "Bulk RNA-seq", "DESeq2 log₂ fold change, its standard error and adjusted p, per gene and stimulus",
         rna.select("gene_symbol", "gene_id", "condition", *r4("log2_fc", "lfc_se"), "padj"),
-        ["gene_symbol, gene_id: gene symbol and Ensembl gene id (all coding genes DESeq2 tested)",
+        ["gene_symbol, gene_id: gene symbol and Ensembl gene id; coding genes on the primary assembly, as in Data S1",
+         "  A gene has no row for a stimulus where DESeq2 gave no estimate for it, or gave one only for a duplicate",
+         "  copy of the gene on an alternate contig, which Data S1 leaves out.",
          "log2_fc, lfc_se: DESeq2 log2FoldChange vs M0 and its standard error (lfcSE), 3 donors",
          "padj: DESeq2 adjusted p-value, unrounded"]),
     "rna_replicates.csv": (
@@ -124,8 +137,93 @@ zip_path = DOWNLOADS / ZIP_NAME
 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for name in [*FILES, "README.txt"]:
         z.write(DOWNLOADS / name, name)
-manifest.append(dict(file=ZIP_NAME, label="All processed data", note="every table above, with a README describing the columns",
+manifest.append(dict(file=ZIP_NAME, label="All processed data", note="every CSV above, with a README describing the columns",
                      rows=None, bytes=zip_path.stat().st_size))
 print(f"{ZIP_NAME:32s}{'':>14} {zip_path.stat().st_size / 1e6:6.2f} MB")
+
+# ---------------------------------------------------------------- the workbook
+# The house style of the supplementary data files (src/supp_data.py in the analysis repo): a contents tab, then per
+# sheet a bold title, a methods sentence, the header on row 3 and a striped table, one row per gene, protein or site
+# with a block of columns per stimulus. The tabs carry no S1-1 style numbers, as this is not the supplementary file.
+
+
+def blocks(df, ids, metrics):
+    """Long table -> one row per `ids`, in order of first appearance, with "<stimulus> vs M0 <metric>" columns."""
+    wide = df.select(ids).unique(maintain_order=True)
+    for c in [c for c in XLSX_COND if c in df["condition"]]:
+        block = df.filter(pl.col("condition") == c).select(*ids, *[pl.col(k).alias(f"{c} vs M0 {v}") for k, v in metrics.items()])
+        wide = wide.join(block, on=ids, how="left", validate="1:1", maintain_order="left")
+    return wide
+
+
+# tab -> (title, methods sentence, identifier columns kept in view, table)
+SHEETS = {
+    "Bulk RNA Sequencing Data": (
+        "Differential gene expression analysis of bulk RNA-Seq data from M0 and TLR/STING stimulated macrophages (Data S1 of the manuscript).",
+        "Differential gene expression analysis was performed with DESeq2, using its median-of-ratios method to normalize RNA counts. "
+        "Genes with zero mapped reads were excluded from display. Each stimulus was compared against M0 (denoted M0_Low in the "
+        "corresponding GEO submission). Normalized counts for each stimulus and donor are shown to the right of the differential "
+        "expression statistics. Genes are the union across the seven comparisons. Genes are restricted to the primary assembly. "
+        "Data are from n = 3 donors.",
+        6, table("rna_s1")),
+    "Unenriched proteomics": (
+        "Whole proteome data from M0 and TLR/STING-stimulated macrophages.",
+        "TMT-exp data showing protein expression changes in macrophages stimulated with TLR/STING agonists compared to M0 macrophages. "
+        "Regulation marks a protein Significant Up or Significant Down at p < 0.05 and a fold change greater than 1.5. "
+        "Data are from n = 3 donors.",
+        3, blocks(table("whole_proteome").join(proteins, on="uniprot", how="left", maintain_order="left"), ["uniprot", "protein", "description"],
+                  {"log2_fc": "log2_FC", "neg_log10_p": "-log10_pval", "regulation": "Regulation"})
+        .join(table("proteins").select("uniprot", *SETS), on="uniprot", how="left", maintain_order="left")),
+    "Cysteine reactivity": (
+        "Cysteine reactivity from IA-DTB reactivity TMT-ABPP data, for every quantified cysteine.",
+        "Reactivity of each cysteine and expression of its protein in stimulated compared to M0 macrophages, as log2 fold changes. "
+        "Direction (Higher, Lower or unchanged) is the manuscript's reactivity-change call, which compares a cysteine with the "
+        "protein's other cysteines and with its expression, so it is not a cutoff on the fold change. A fold change is left empty "
+        "where M0 had no signal. Not profiled for TLR9. Data are from n = 3 donors.",
+        3, blocks(table("reactivity"), ["protein", "residue", "pos"],
+                  {"rc_log2_fc": "reactivity log2_FC", "direction": "direction", "protein_log2_fc": "protein log2_FC"})),
+    "Phosphoproteomics": (
+        "Expression-normalized phosphoproteomics data from M0 and LPS-stimulated macrophages.",
+        "Phosphosite quantification in macrophages stimulated with LPS (TLR4) compared to M0 macrophages, normalized to protein "
+        "expression. P-values are raw and are not corrected for multiple testing. Regulation marks a phosphosite Significant Up or "
+        "Significant Down at p < 0.05 and a fold change greater than 2. Data are from n = 4 donors x 3 technical replicates.",
+        2, table("phospho").rename({"log2_fc": "TLR4 vs M0 log2_FC", "neg_log10_p": "TLR4 vs M0 -log10_pval", "regulation": "TLR4 vs M0 Regulation"})),
+    "Polar metabolites": (
+        "Abundance of polar metabolites in M0 and TLR4 stimulated macrophages (Data S3 of the manuscript).",
+        "Polar metabolite abundance values in TLR4 stimulated macrophages compared to M0 macrophages as determined by LC-MS/MS "
+        "analysis. The channel ratio values after quantile regression imputation of left censored data (QRILC) are shown alongside "
+        "raw signal intensity values and differential abundance calculations. Data are from n = 4 donors.",
+        4, table("metabolomics")),
+    "Immunoprecipitation MS": (
+        "Immunoprecipitation-mass spectrometry data (sheet S2-7 of Data S2 of the manuscript).",
+        "Immunoprecipitation-mass spectrometry showing proteins co-enriched with TBCK or PPP1R21 in LPS stimulated macrophages (TLR4) "
+        "or unstimulated (M0) macrophages. Data are from n = 3 donors (different donors for each immunoprecipitation assay).",
+        3, table("ipms")),
+}
+
+xlsx_path = DOWNLOADS / XLSX_NAME
+# text stays text: no formulas or links made from what a cell looks like
+book = xlsxwriter.Workbook(xlsx_path, {"strings_to_formulas": False, "strings_to_urls": False})
+book.set_properties({"title": "Macrophage activation data portal: summary tables", "created": datetime.datetime(2026, 1, 1)})
+title_font, methods_font, contents_font = (book.add_format({"font_name": "Arial", "font_size": size, "bold": bold})
+                                           for size, bold in ((14, True), (12, False), (14, False)))
+contents = book.add_worksheet("contents")
+contents.set_column(1, 1, 43.8)
+contents.write_row(0, 0, ["#", "Title", "Description"], title_font)
+for k, (tab, (title, methods, frozen, df)) in enumerate(SHEETS.items(), start=1):
+    contents.write_row(k, 0, [k, tab, title], contents_font)
+    sheet = book.add_worksheet(tab)
+    sheet.write_string(0, 0, title, title_font)
+    sheet.write_string(1, 0, methods, methods_font)
+    # Excel has no infinity or NaN
+    df = df.with_columns(pl.when(cs.float().is_finite()).then(cs.float()))
+    df.write_excel(workbook=book, worksheet=sheet, position=(2, 0), table_name=f"Frame{k:02d}", table_style="Table Style Light 8",
+                   column_formats={cs.numeric(): "General"}, autofit=False, freeze_panes=(3, frozen))
+book.close()
+manifest.append(dict(file=XLSX_NAME, label="Summary tables for Excel",
+                     note="one workbook laid out like the supplementary data files, with a sheet each for RNA-seq (Data S1), whole proteome, reactivity, phospho, metabolomics and IP-MS; "
+                          "gene symbols stay text. Replicate points are CSV only",
+                     rows=None, bytes=xlsx_path.stat().st_size))
+print(f"{XLSX_NAME:32s}{'':>14} {xlsx_path.stat().st_size / 1e6:6.2f} MB")
 
 DOWNLOADS_MANIFEST.write_text("const DOWNLOADS = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ";\n")

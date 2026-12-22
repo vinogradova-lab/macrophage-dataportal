@@ -103,7 +103,7 @@ function fnMore() {
 // what each panel draws, shown under it
 const PANEL_NOTE = {
   wp: 'Bar: fold change across 3 donors. Points: TMT channels. Error bar: SEM of the points. Dashed lines: the 1.5-fold cutoff.',
-  rna: 'Bar: DESeq2 fold change; error bar: its standard error. Points: the 3 donors, from normalised counts against the mean M0. Points without a bar: the published table (Data S1) has no fold change there, mostly because DESeq2’s estimate was for a duplicate copy of the gene on an alternate contig. Dashed lines: the 2-fold cutoff.',
+  rna: 'Bar: DESeq2 fold change; error bar: its standard error. Points: the 3 donors, from normalised counts against the mean M0. Points without a bar: the published table (Data S1) has no fold change there, mostly because DESeq2’s estimate was for a duplicate copy of the gene on an alternate contig. Dashed lines: the 1.5-fold cutoff.',
   rc: 'Circle: one cysteine; triangle: the protein’s expression change. Higher or Lower marks a cysteine whose reactivity differs from the protein’s other cysteines and from its expression following the manuscript’s criteria. Hover a point for the residue.',
   ph: 'Bar: one phosphosite, normalised to protein expression. Points: TMT channels. Error bar: SEM of the points. Higher or Lower: beyond 2-fold (dashed lines) with p < 0.05. Measured for TLR4 only.',
 };
@@ -129,7 +129,7 @@ function renderProtein() {
 /* ---------------- dataset-wide plots: volcano and RNA vs protein, side by side, one stimulus ---------------- */
 const VOL_NOTE = {
   wp: 'Each point is a protein. Dashed lines: p = 0.05 and the 1.5-fold cutoff. Click a point to open the protein.',
-  rna: 'Each point is a gene whose protein was also quantified. Dashed lines: adjusted p = 0.05 and the 2-fold cutoff. ' +
+  rna: 'Each point is a gene whose protein was also quantified. Dashed lines: p = 0.05 (DESeq2, unadjusted) and the 1.5-fold cutoff. ' +
     'The axes stop at the 99.5th percentile of significance and the 99.9th of fold change; genes beyond are drawn at the limit, and their tooltips give the true values.',
 };
 const VOL_UNIT = { wp: 'protein', rna: 'gene' };

@@ -8,7 +8,7 @@ site/data/downloads.js, the list the page reads to draw the table with row count
 Needs only this repo and requirements.txt, so CI runs it next to build_bundle.py.
 
 The CSVs are the parquet tables in long form, with the protein or gene symbol joined on. Fold
-changes and -log10 p-values are rounded to four decimals; adjusted p-values are left as they are.
+changes and -log10 p-values are rounded to four decimals; DESeq2 p-values and adjusted p-values are left as they are.
 Metabolomics and IP-MS are written unchanged, as the supplementary sheets they come from.
 The workbook holds the same values unrounded, in the wide layout of the supplementary data files; its
 RNA sheet is sheet S1-1 of Data S1.
@@ -64,13 +64,14 @@ FILES = {
          "log2_fc: log2 of the channel over the mean of that donor's two M0 channels",
          "These are the points drawn over the bars; the bar itself is log2_fc in whole_proteome.csv."]),
     "rna.csv": (
-        "Bulk RNA-seq", "DESeq2 log₂ fold change, its standard error and adjusted p, per gene and stimulus",
-        rna.select("gene_symbol", "gene_id", "condition", *r4("log2_fc", "lfc_se"), "padj"),
+        "Bulk RNA-seq", "DESeq2 log₂ fold change, its standard error, p and adjusted p, per gene and stimulus",
+        rna.select("gene_symbol", "gene_id", "condition", *r4("log2_fc", "lfc_se"), "pvalue", "padj"),
         ["gene_symbol, gene_id: gene symbol and Ensembl gene id; coding genes on the primary assembly, as in Data S1",
          "  A gene has no row for a stimulus where DESeq2 gave no estimate for it, or gave one only for a duplicate",
          "  copy of the gene on an alternate contig, which Data S1 leaves out.",
          "log2_fc, lfc_se: DESeq2 log2FoldChange vs M0 and its standard error (lfcSE), 3 donors",
-         "padj: DESeq2 adjusted p-value, unrounded"]),
+         "pvalue: DESeq2 p-value, unrounded; the portal and Fig. 1d call a gene changed at pvalue < 0.05 and more than 1.5-fold",
+         "padj: DESeq2 Benjamini-Hochberg adjusted p-value, unrounded"]),
     "rna_replicates.csv": (
         "RNA-seq replicates", "each donor as a log₂ normalised count over the gene’s mean M0",
         table("rna_replicates").join(symbol_of, on="gene_id", how="left")

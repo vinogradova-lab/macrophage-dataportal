@@ -56,7 +56,7 @@ the tables into one script instead (values rounded to 0.01, base64 int16).
 | `proteins` | 4,998 | uniprot, protein (symbol), description, one true/false column per gene set |
 | `whole_proteome` | 34,986 | uniprot, condition, log2_fc, neg_log10_p, regulation |
 | `whole_proteome_replicates` | 195,201 | uniprot, condition, donor, channel, log2_fc (channel over that donor's mean M0) |
-| `rna` | 95,463 | DESeq2 per gene and condition: gene_symbol, gene_id, log2_fc, lfc_se, padj (coding genes on the primary assembly, as in Data S1) |
+| `rna` | 95,463 | DESeq2 per gene and condition: gene_symbol, gene_id, log2_fc, lfc_se, pvalue, padj (coding genes on the primary assembly, as in Data S1) |
 | `rna_replicates` | 305,991 | gene_id, condition, donor, log2_fc (normalised count over the gene's mean M0) |
 | `rna_s1` | 14,571 | Excel download only: sheet S1-1 of Data S1, from `build_rna_seq()` in the analysis repo |
 | `reactivity` | 41,292 | protein, residue, pos, condition, rc_log2_fc, direction, protein_log2_fc |
@@ -158,7 +158,7 @@ portal: Arial 13 px (14 px axis titles), no panel box or tick marks, a light gri
 grey dashed cutoff lines and a solid grey zero line.
 
 - **Significance.** Proteome: the table's `Regulation` column (p < 0.05, more than 1.5-fold).
-  RNA: DESeq2 padj < 0.05 and at least 2-fold. Phospho: p < 0.05 and at least 2-fold.
+  RNA: DESeq2 unadjusted p < 0.05 and at least 1.5-fold, as in Fig. 1d and the Methods. Phospho: p < 0.05 and at least 2-fold.
 - **RNA bars vs replicate points.** The bar is the DESeq2 `log2FoldChange` and its error bar is
   `lfcSE`. The points are supporting evidence, computed as in the T cell portal: raw counts,
   median-of-ratios size factors, log2(count + 0.5), minus the mean of the gene's M0 replicates.

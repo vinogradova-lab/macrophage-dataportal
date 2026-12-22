@@ -72,8 +72,13 @@ for u, c, d, t, v in wr.iter_rows():
 rfc = np.full((n, len(COND)), np.nan)
 rse = np.full((n, len(COND)), np.nan)
 rlp = np.full((n, len(COND)), np.nan)
+# Changed or not is decided here, on the unrounded DESeq2 values (p < 0.05, more than 1.5-fold, as in Fig. 1d):
+# the bundle keeps -log10 p to 0.01, which would move genes with p just under 0.05 across the line.
+# 2 up, 1 down, 0 neither, as regCls in site/js/charts.js returns for the proteome.
+rcls = np.zeros((n, len(COND)), dtype=np.int8)
+RNA_FC_CUT = np.log2(1.5)
 gene_at = {}   # (protein, condition) -> the gene its bar comes from
-for c, s, e, f, se, p in table("rna").select("condition", "gene_symbol", "gene_id", "log2_fc", "lfc_se", "padj").iter_rows():
+for c, s, e, f, se, p in table("rna").select("condition", "gene_symbol", "gene_id", "log2_fc", "lfc_se", "pvalue").iter_rows():
     i = sidx.get(s)
     if i is None:
         continue
@@ -82,6 +87,8 @@ for c, s, e, f, se, p in table("rna").select("condition", "gene_symbol", "gene_i
     rfc[i, j] = nan(f)
     rse[i, j] = nan(se)
     rlp[i, j] = -np.log10(max(p, 1e-300)) if p is not None and p == p else np.nan
+    if p is not None and p == p and f is not None and f == f and p < 0.05 and abs(f) > RNA_FC_CUT:
+        rcls[i, j] = 2 if f > 0 else 1
 
 # The points of a bar come from the same gene as the bar. Where DESeq2 gives no estimate there is no bar, and the
 # points are those of the gene the symbol has in the other conditions.
@@ -138,7 +145,7 @@ bundle = dict(
     sym=sym, uni=uni, desc=genes["description"].to_list(), setmask=setmask.tolist(),
     wpFc=q16(fc), wpLp=q16(lp), wpReg=b64(reg, "i1"),
     wpRep=q16(wprep), wpRepLabels=rep_labels,
-    rnaFc=q16(rfc), rnaSe=q16(rse), rnaLp=q16(rlp), rnaRep=q16(rnarep), rnaRepLabels=RNA_DONORS,
+    rnaFc=q16(rfc), rnaSe=q16(rse), rnaLp=q16(rlp), rnaCls=b64(rcls, "i1"), rnaRep=q16(rnarep), rnaRepLabels=RNA_DONORS,
     rcSym=rc_sym, rcStart=rc_start, rcRes=rc_res, rcV=q16(np.array(rc_v)), rcDir="".join(rc_dir),
     rcWp=q16(np.array(rc_wp)),
     phSym=ph_syms, phGene=[pidx[s] for s in ph["protein"].to_list()], phRes=ph["residue"].to_list(),

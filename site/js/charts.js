@@ -39,7 +39,7 @@ const D = (() => {
   const f16 = (s) => { const a = new Int16Array(raw(s).buffer), o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] === -32768 ? NaN : a[i] / 100; return o; };
   const f8 = (s) => { const a = new Int8Array(raw(s).buffer), o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] === -128 ? NaN : a[i] / 20; return o; };
   const wpFc = f16(B.wpFc), wpLp = f16(B.wpLp), wpReg = new Int8Array(raw(B.wpReg).buffer), wpRep = f16(B.wpRep);
-  const rnaFc = f16(B.rnaFc), rnaSe = f16(B.rnaSe), rnaLp = f16(B.rnaLp), rnaRep = f16(B.rnaRep);
+  const rnaFc = f16(B.rnaFc), rnaSe = f16(B.rnaSe), rnaLp = f16(B.rnaLp), rnaCls = new Int8Array(raw(B.rnaCls).buffer), rnaRep = f16(B.rnaRep);
   const rcV = f16(B.rcV), rcWp = f16(B.rcWp), phFc = f16(B.phFc), phLp = f16(B.phLp), phRep = f16(B.phRep);
   const n = B.sym.length, nWr = B.wpRepLabels.length, nRr = B.rnaRepLabels.length, nPr = B.phRepLabels.length;
   const symIdx = new Map(B.sym.map((s, i) => [s, i]));
@@ -64,7 +64,7 @@ const D = (() => {
         const o = i * nC + j;
         wp.fc.push(wpFc[o]); wp.lp.push(wpLp[o]); wp.cls.push(regCls(wpReg[o]));
         wp.reps.push(Array.from(wpRep.subarray(o * nWr, o * nWr + nWr)));
-        rna.fc.push(rnaFc[o]); rna.se.push(rnaSe[o]); rna.lp.push(rnaLp[o]); rna.cls.push(sigCls(rnaFc[o], rnaLp[o], 1));
+        rna.fc.push(rnaFc[o]); rna.se.push(rnaSe[o]); rna.lp.push(rnaLp[o]); rna.cls.push(rnaCls[o]);
         rna.reps.push(Array.from(rnaRep.subarray(o * nRr, o * nRr + nRr)));
       }
       g.wp = wp; if (hasRna(i)) g.rna = rna;
@@ -111,9 +111,9 @@ const D = (() => {
     for (let i = 0; i < n; i++) {
       const o = i * nC + j;
       if (ds === 'wp') { x[i] = wpFc[o]; y[i] = wpLp[o]; cls[i] = regCls(wpReg[o]); }
-      else { x[i] = rnaFc[o]; y[i] = rnaLp[o]; cls[i] = sigCls(rnaFc[o], rnaLp[o], 1); }
+      else { x[i] = rnaFc[o]; y[i] = rnaLp[o]; cls[i] = rnaCls[o]; }
     }
-    return { n, x, y, cls, cut: ds === 'wp' ? STYLE.cut : 1, symOf: (i) => B.sym[i], label: (i) => B.sym[i] };
+    return { n, x, y, cls, cut: STYLE.cut, symOf: (i) => B.sym[i], label: (i) => B.sym[i] };
   }
 
   // RNA vs protein, one stimulus, as whole_proteome/wp_funcs.py classes it (first match wins):
@@ -348,7 +348,7 @@ function scatter(el, o) {
 const VPAL = [{ fill: NS, op: 0.4 }, { fill: SIG_DOWN, op: 0.9 }, { fill: SIG_UP, op: 0.9 }, { fill: '#F58420', op: 0.9 }, { fill: EXPR, op: 0.95, r: 2.8 }];
 
 // Axis extent over several comparisons, for shared axes. kind: 'wp' | 'rna'.
-// RNA-seq has a handful of genes near -log10(padj) = 300 that would flatten everything else, so its axes stop
+// RNA-seq has a handful of genes near -log10(p) = 300 that would flatten everything else, so its axes stop
 // at the 99.5th percentile of significance and the 99.9th of |fold change| (cap: true tells the chart to draw
 // the genes beyond at the limit).
 function extent(kind, conds) {
@@ -369,10 +369,10 @@ function volcanoChart(el, o) {
   scatter(el, {
     x: v.x, y: v.y, cls, pal: VPAL, order: [0, 1, 2, 4], maxSide: o.maxSide || 520,
     xr: [-xm * 1.08, xm * 1.08], yr: [0, ym * 1.1], cap: ext.cap ? { x: xm, y: ym } : null,
-    xlab: `${what}, log_{2}(${o.cond}/M0)`, ylab: o.ds === 'rna' ? '−log_{10}(adjusted p-value)' : '−log_{10}(p-value)',
+    xlab: `${what}, log_{2}(${o.cond}/M0)`, ylab: '−log_{10}(p-value)',
     vlines: [-v.cut, v.cut], hlines: [P05], marks: marks.slice(0, 12),
     corners: [{ side: 'l', n: down, fill: SIG_DOWN }, { side: 'r', n: up, fill: SIG_UP }],
-    tip: (i) => `<b>${esc(v.label(i))}</b><br>log<sub>2</sub>FC = ${fmt(v.x[i])}<br>${o.ds === 'rna' ? 'padj' : 'p'} = ${fmtP(v.y[i])}`,
+    tip: (i) => `<b>${esc(v.label(i))}</b><br>log<sub>2</sub>FC = ${fmt(v.x[i])}<br>p = ${fmtP(v.y[i])}`,
     onClick: o.onPick ? (i) => o.onPick(v.symOf(i)) : null,
   });
   return { up, down, v };
@@ -432,8 +432,8 @@ function wpBars(el, g, o = {}) {
 function rnaBars(el, g, o = {}) {
   const idx = (o.conds || D.cond).map((c) => D.cond.indexOf(c));
   barChart(el, Object.assign({ cats: pick(D.cond, idx), vals: pick(g.rna.fc, idx), colors: pick(D.cond, idx).map((c) => COLS[c]),
-    reps: pick(g.rna.reps, idx), repLabels: D.B.rnaRepLabels, err: pick(g.rna.se, idx), cut: 1,
-    ylab: 'mRNA, log_{2}(stimulus/M0)', xlab: 'stimulus (vs M0)', extra: (k) => 'padj = ' + fmtP(g.rna.lp[idx[k]]) }, o));
+    reps: pick(g.rna.reps, idx), repLabels: D.B.rnaRepLabels, err: pick(g.rna.se, idx), cut: STYLE.cut,
+    ylab: 'mRNA, log_{2}(stimulus/M0)', xlab: 'stimulus (vs M0)', extra: (k) => 'p = ' + fmtP(g.rna.lp[idx[k]]) }, o));
 }
 // cysteine reactivity: one dot per cysteine per stimulus, triangle = protein expression
 function rcChart(el, g, o = {}) {

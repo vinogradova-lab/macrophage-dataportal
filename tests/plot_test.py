@@ -71,8 +71,8 @@ class Published:
         for r in rows("rna.csv"):
             if r["gene_symbol"] in self.proteins:
                 gene_at[r["gene_symbol"], r["condition"]] = gene_of[r["gene_symbol"]] = r["gene_id"]
-                padj = num(r["padj"])
-                self.rna[r["gene_symbol"], r["condition"]] = (num(r["log2_fc"]), num(r["lfc_se"]), None if padj is None else -math.log10(max(padj, 1e-300)))
+                pval = num(r["pvalue"])
+                self.rna[r["gene_symbol"], r["condition"]] = (num(r["log2_fc"]), num(r["lfc_se"]), None if pval is None else -math.log10(max(pval, 1e-300)))
         for r in rows("rna_replicates.csv"):
             reps[r["gene_id"], r["condition"]].append(num(r["log2_fc"]))
         for s, e in gene_of.items():
@@ -279,7 +279,7 @@ def check_dataset_plots(page, pub, cond, ds):
         if ds == "wp":
             cls = {"Significant Up": UP, "Significant Down": DOWN}.get(reg, NS)
         else:
-            cls = NS if round(y, 2) <= P05 or abs(round(x, 2)) < 1 else UP if x > 0 else DOWN
+            cls = NS if y <= P05 or abs(x) < CUT else UP if x > 0 else DOWN
         up, down = up + (cls == UP), down + (cls == DOWN)
         wx, wy = (x, y) if ds == "wp" else (max(-side, min(side, x)), min(top, y))
         if abs(X(p["x"]) - wx) > ux + 0.006 or abs(Y(p["y"]) - wy) > uy + 0.006 or p["fill"] != cls:
@@ -287,7 +287,7 @@ def check_dataset_plots(page, pub, cond, ds):
     check(f"{ds} {cond} volcano points", not bad, (len(bad), bad[:3]))
     count["values"] += 2 * len(d["pts"])
     check(f"{ds} {cond} volcano counts", {(n["text"], n["bg"]) for n in d["notes"]} == {(str(down), DOWN), (str(up), UP)}, ([(n["text"], n["bg"]) for n in d["notes"]], down, up))
-    cut = CUT if ds == "wp" else 1
+    cut = CUT
     vl = sorted(X(h["l"]) for h in d["hlines"] if h["r"] - h["l"] < 1)
     hl = [Y(h["t"]) for h in d["hlines"] if h["b"] - h["t"] < 1]
     check(f"{ds} {cond} cutoff lines", len(vl) == 2 and abs(vl[0] + cut) <= ux and abs(vl[1] - cut) <= ux and len(hl) == 1 and abs(hl[0] - P05) <= uy, (vl, hl))

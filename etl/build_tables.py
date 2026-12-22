@@ -11,7 +11,7 @@ Run it only when the analysis changes, then commit the parquet. Everything downs
 Sources
     whole proteome   FIGURE1_PANELS/volcano_plot/2026_ontology/volcano_data_long_format.csv (log2FC, p, Regulation)
                      and the per-channel ratio table under dev/test_data (replicate points)
-    RNA-seq          load_deg(condition) for the DESeq2 log2FoldChange, lfcSE and padj;
+    RNA-seq          load_deg(condition) for the DESeq2 log2FoldChange, lfcSE, pvalue and padj;
                      rna/counts_27samples.tsv for the replicate points
                      build_rna_seq() of rna/build_data_s1.py (sheet S1-1, for the Excel download)
     reactivity       RC_LONG_FORMAT
@@ -115,6 +115,7 @@ for j, c in enumerate(COND):
         "gene_id": pl.Series([e if isinstance(e, str) else None for e in d["gene.id"]], dtype=pl.Utf8),
         "log2_fc": d["log2FoldChange"].to_numpy(dtype=float),
         "lfc_se": d["lfcSE"].to_numpy(dtype=float),
+        "pvalue": d["pvalue"].to_numpy(dtype=float),
         "padj": d["padj"].to_numpy(dtype=float),
     }))
 rna = pl.concat(parts)

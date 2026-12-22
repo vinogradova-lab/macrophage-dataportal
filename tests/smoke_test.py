@@ -57,8 +57,9 @@ for (const ds of DATASETS) { setDataset(ds); renderVolcano(); check(ds + ' volca
 check('the volcano offers proteome and transcriptome only', $$('#ds-seg button').map((b) => b.dataset.ds).join() === 'wp,rna');
 location.hash = '#ds=ph'; applyHash(); check('an old phospho-volcano address falls back to the proteome', state.ds === 'wp' && location.hash === '');
 pickStimulus('TLR9');
-setDataset('rna'); renderVolcano(); check('a plot with no hits says so', !$('#vol-none').hidden);
-setDataset('wp'); renderVolcano(); check('and stops saying so when there are hits', $('#vol-none').hidden);
+// at p < 0.05 and 1.5-fold every stimulus has hits in both datasets (TLR9 RNA has a few)
+setDataset('rna'); renderVolcano(); check('the no-hits note is hidden when there are hits', $('#vol-none').hidden);
+setDataset('wp'); renderVolcano(); check('and for the proteome', $('#vol-none').hidden);
 check('RNA volcano axis is trimmed', extent('rna', ['TLR4', 'STING']).ym < 80);
 
 // the schematic picks the stimulus for the two plots; nothing can be hidden

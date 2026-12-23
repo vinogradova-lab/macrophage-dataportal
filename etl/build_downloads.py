@@ -221,7 +221,8 @@ for k, (tab, (title, methods, frozen, df)) in enumerate(SHEETS.items(), start=1)
     df.write_excel(workbook=book, worksheet=sheet, position=(2, 0), table_name=f"Frame{k:02d}", table_style="Table Style Light 8",
                    column_formats={cs.numeric(): "General"}, autofit=False, freeze_panes=(3, frozen))
 book.close()
-manifest.append(dict(file=XLSX_NAME, label="Summary tables for Excel",
+# the workbook heads the download list
+manifest.insert(0, dict(file=XLSX_NAME, label="Summary tables for Excel",
                      note="one workbook laid out like the supplementary data files, with a sheet each for RNA-seq (Data S1), whole proteome, reactivity, phospho, metabolomics and IP-MS; "
                           "gene symbols stay text. Replicate points are CSV only",
                      rows=None, bytes=xlsx_path.stat().st_size))

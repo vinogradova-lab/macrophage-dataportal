@@ -32,6 +32,7 @@ check('home shows no protein', $('#protein-view').hidden && state.protein === nu
 check('home draws one volcano and one RNA-vs-protein plot', $$('#vol-body .plot-container').length === 1 && $$('#cross-body .plot-container').length === 1);
 check('the two plots are on one line', Math.abs(top('#vol-body') - top('#cross-body')) < 2);
 check('downloads are the last section', $('main > section:last-child').id === 'downloads');
+check('the Excel workbook is first in the download list', DOWNLOADS[0].file.endsWith('.xlsx') && $('#file-list tr:nth-child(2) td').textContent === DOWNLOADS[0].label);
 check('every download is listed with its size', DOWNLOADS.length === 11 && $$('#file-list tr').length === 12 && DOWNLOADS.every((f) => f.bytes > 1000));
 check('the single-file copy offers no dead download links', $$('#file-list a').length === 0 && $$('#file-list td.soon').length === 11);
 check('there are no tabs', $$('.tab').length === 0);
